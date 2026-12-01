@@ -43,7 +43,7 @@ const COLS = ['produtos', 'clientes', 'locacoes', 'pagamentos', 'despesas', 'con
 const vazio = () => ({ produtos: [], clientes: [], locacoes: [], pagamentos: [], despesas: [], config: [] });
 let real = vazio(), demo = null, S = real;
 let modo = 'carregando'; // 'nuvem' | 'local' | 'carregando'
-let db = null, prontos = new Set(), semConexao = false;
+let db = null, prontos = new Set(), semConexao = false, downloadsNs = null;
 const LS_KEY = 'gestor-locacoes-v2';
 
 function limpo(o) { const c = Object.assign({}, o); delete c.id; delete c.valor_pago; return JSON.parse(JSON.stringify(c)); }
@@ -95,6 +95,9 @@ function cfgJogo() {
 function jogosDe(itens) { const m = (itens || []).find((i) => i.do_jogo && i.produto_tipo === 'mesa'); return m ? Number(m.quantidade) || 0 : 0; }
 function avulsosDe(itens) { return (itens || []).filter((i) => !i.do_jogo); }
 function mapsUrl(end) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(end); }
+const FIM = '9999-12-31';
+/** Estoque livre descontando TODAS as locações em aberto (alugadas, atrasadas ou reservadas para os próximos dias). */
+function dispAgora(prods, locs, hoje) { return R.disponibilidadeProdutos(prods, locs, hoje, FIM, hoje); }
 function pendenteDe(l) { return Math.max(0, (Number(l.valor_total) || 0) - (Number(l.valor_pago) || 0)); }
 
 /* ================= Navegação ================= */
@@ -122,7 +125,7 @@ function render(topo) {
     : '';
   $('#view').innerHTML = v.html;
   if (v.mount) v.mount();
-  $('#tabs').innerHTML = '<div class="in">' + TABS.map((t) => '<button data-act="tab" data-tab="' + t[0] + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[2], 26) + '<span>' + t[1] + '</span></button>').join('') + '</div>';
+  $('#tabs').innerHTML = '<div class="in">' + TABS.map((t) => '<button data-act="tab" data-tab="' + t[0] + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '><span class="tabico">' + ic(t[2], 24) + '</span><span>' + t[1] + '</span></button>').join('') + '</div>';
   renderBanner();
   if (topo) window.scrollTo(0, 0);
 }
@@ -198,13 +201,29 @@ function linha(label, valor, o) {
 }
 function naoEncontrado(titulo) { return { titulo: titulo, html: vazioBox('Este registro não existe mais. Ele pode ter sido excluído.', 'alertCircleOutline', btn('Voltar', 'voltar', { cls: 'btn-outline', sm: true })) }; }
 
+/** Faixa dos próximos 7 dias: quantos jogos saem (são retirados) em cada dia. */
+const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+function proximosDias(prods, locs, hoje) {
+  const cel = [0, 1, 2, 3, 4, 5, 6].map((k) => {
+    const d = addDias(hoje, k);
+    const n = locs.reduce((s, l) => {
+      if (l.data_retirada !== d) return s;
+      if (l.data_devolucao_real && l.data_devolucao_real < l.data_retirada) return s; // encerrada antes de sair
+      return s + jogosDe(l.itens);
+    }, 0);
+    const nome = k === 0 ? 'Hoje' : SEMANA[new Date(d + 'T00:00:00').getDay()];
+    return '<div class="dia' + (n ? ' res' : '') + '" aria-label="' + nome + ', ' + fmtDM(d) + ': ' + (n ? n + (n === 1 ? ' jogo sai' : ' jogos saem') : 'nenhum jogo sai') + '"><span class="dia-n">' + nome + '</span><span class="dia-d">' + fmtDM(d) + '</span><b class="mono">' + (n || '–') + '</b></div>';
+  }).join('');
+  return '<div class="dias-t">Jogos que saem nos próximos dias</div><div class="dias">' + cel + '</div>';
+}
+
 /* ================= Telas ================= */
 const VIEWS = {};
 
 VIEWS.inicio = function () {
   const hoje = hojeISO();
   const prods = produtos(), locs = locacoes();
-  const disp = R.disponibilidadeProdutos(prods, locs, hoje, hoje, hoje);
+  const disp = dispAgora(prods, locs, hoje);
   const resumo = R.resumoEstoque(disp);
   const comSt = locs.map((l) => Object.assign({}, l, { status: R.statusLocacao(l, hoje) }));
   const futuras = comSt.filter((l) => l.status === 'futura').sort((a, b) => a.data_retirada.localeCompare(b.data_retirada));
@@ -217,14 +236,15 @@ VIEWS.inicio = function () {
   const gastos = S.despesas.filter((d) => String(d.data).slice(0, 7) === mes).reduce((s, d) => s + (Number(d.valor) || 0), 0);
   const caixa = recebido - gastos;
 
-  let h = '<div style="margin-bottom:16px"><div class="pagedate">' + hojeExtenso() + '</div><h1 class="page">Início</h1></div>';
+  let h = '<div class="brand"><h1 class="sr">Batalha\'s Locações, início</h1><img src="__LOGO240__" alt="Batalha\'s Locações" width="104" height="104"></div>';
   if (!prods.length) {
     h += '<div class="section">' + vazioBox('Cadastre suas mesas e cadeiras no Estoque para começar a controlar as locações.', 'tableFurniture',
       '<div class="stack" style="width:100%">' + btn('Cadastrar no Estoque', 'novoProduto', { icon: 'plus' }) +
       (S === real ? btn('Ver como funciona, com dados de exemplo', 'entrarDemo', { cls: 'btn-outline', icon: 'flaskOutline' }) : '') + '</div>') + '</div>';
   } else {
-    h += '<section class="hero" aria-label="Estoque livre hoje"><div class="hero-label">Jogos completos livres hoje</div><div class="hero-num">' + resumo.jogosCompletos + '</div>' +
-      '<div class="hero-sub">1 jogo = 1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras</div>' +
+    h += '<section class="hero" aria-label="Estoque livre"><div class="hero-label">Jogos completos livres</div><div class="hero-num">' + resumo.jogosCompletos + '</div>' +
+      '<div class="hero-sub">Já descontando as locações marcadas · 1 jogo = 1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras</div>' +
+      proximosDias(prods, locs, hoje) +
       stockBar('Cadeiras', faixa(disp, comSt, 'cadeira')) + stockBar('Mesas', faixa(disp, comSt, 'mesa')) + '</section>';
   }
   if (atrasadas.length) {
@@ -272,7 +292,8 @@ VIEWS.locacao = function (p) {
     linha(pend > 0 ? 'Falta pagar' : 'Situação', pend > 0 ? money(pend) : 'Quitado', { mono: pend > 0, forte: 1, cor: pend > 0 ? 'var(--danger)' : 'var(--ok)' }) + '</div>';
   h += '<div class="stack" style="margin-bottom:24px">' +
     (st !== 'concluida' ? btn('Marcar como devolvida', 'devolver', { icon: 'checkCircleOutline', id: l.id }) : '') +
-    (pend > 0 ? btn('Registrar pagamento', 'pagar', { icon: 'cashPlus', id: l.id, cls: st !== 'concluida' ? 'btn-outline' : 'btn-primary' }) : '') + '</div>';
+    (pend > 0 ? btn('Registrar pagamento', 'pagar', { icon: 'cashPlus', id: l.id, cls: st !== 'concluida' ? 'btn-outline' : 'btn-primary' }) : '') +
+    btn('Gerar recibo', 'gerarRecibo', { icon: 'receiptTextOutline', id: l.id, cls: 'btn-outline' }) + '</div>';
   const jg = jogosDe(l.itens);
   h += '<h2 class="sec">Itens</h2><div class="sheet" style="margin-bottom:20px">' +
     (jg ? '<div class="srow compact"><span class="mono" style="font-size:17px;min-width:40px">' + jg + '</span><span class="grow"><span style="font-size:15.5px">' + (jg === 1 ? 'Jogo completo' : 'Jogos completos') + '</span><span class="sub" style="display:block">' + jg + ' mesa' + (jg > 1 ? 's' : '') + ' + ' + (jg * R.CADEIRAS_POR_JOGO) + ' cadeiras</span></span></div>' : '') +
@@ -291,6 +312,124 @@ VIEWS.locacao = function (p) {
   h += '<div class="stack">' + (st === 'concluida' ? btn('Reabrir locação', 'reabrir', { cls: 'btn-outline', icon: 'calendarRefreshOutline', id: l.id }) : '') +
     btn('Editar locação', 'editLoc', { cls: 'btn-outline', icon: 'pencilOutline', id: l.id }) + btn('Excluir locação', 'excluirLoc', { cls: 'btn-danger', icon: 'trashCanOutline', id: l.id }) + '</div>';
   return { titulo: 'Locação', html: h };
+};
+
+/* ---------- Recibo ---------- */
+const EMPRESA = "Batalha's Locações";
+function pad4(n) { return String(n).padStart(4, '0'); }
+function dadosRecibo(l) {
+  const cj = cfgJogo(), prods = produtos();
+  const j = jogosDe(l.itens), av = avulsosDe(l.itens);
+  const linhas = [];
+  if (j) linhas.push({ txt: nJogos(j), sub: j + (j === 1 ? ' mesa' : ' mesas') + ' + ' + (j * R.CADEIRAS_POR_JOGO) + ' cadeiras', valor: j * cj.preco });
+  av.forEach((i) => { const p = prods.find((x) => x.id === i.produto_id); linhas.push({ txt: i.quantidade + 'x ' + i.produto_nome, valor: p ? (Number(p.valor_diaria) || 0) * (Number(i.quantidade) || 0) : null }); });
+  const soma = linhas.reduce((s, x) => s + (x.valor == null ? NaN : x.valor), 0);
+  const comValores = isFinite(soma) && Math.abs(soma - (Number(l.valor_base) || 0)) < 0.01;
+  if (!comValores) linhas.forEach((x) => { x.valor = null; });
+  const acres = (Number(l.valor_total) || 0) - (Number(l.valor_base) || 0);
+  return {
+    numero: pad4(l.recibo_numero || 0), cliente: l.cliente_nome || '', tel: l.cliente_telefone || '', end: l.endereco || '',
+    retirada: fmtBR(l.data_retirada), devolucao: fmtBR(l.data_devolucao_prevista), periodo: l.dias + (l.dias > 1 ? ' diárias' : ' diária'),
+    linhas: linhas, acrescimo: comValores && acres > 0.004 ? { txt: 'Acréscimo (+' + l.percentual_acrescimo + '%)', valor: acres } : null,
+    total: Number(l.valor_total) || 0, emitido: fmtBR(hojeISO()),
+  };
+}
+function textoRecibo(r) {
+  const L = ['*' + EMPRESA + '*', 'Recibo nº ' + r.numero, '', 'Cliente: ' + r.cliente];
+  if (r.end) L.push('Endereço: ' + r.end);
+  L.push('Retirada: ' + r.retirada, 'Devolução: ' + r.devolucao, 'Período: ' + r.periodo, '');
+  r.linhas.forEach((x) => L.push(x.txt + (x.sub ? ' (' + x.sub + ')' : '') + (x.valor != null ? ' — ' + money(x.valor) : '')));
+  if (r.acrescimo) L.push(r.acrescimo.txt + ' — ' + money(r.acrescimo.valor));
+  L.push('', '*Valor total: ' + money(r.total) + '*', '', EMPRESA, 'Emitido em ' + r.emitido);
+  return L.join('\n');
+}
+function waLink(tel, texto) {
+  let d = String(tel || '').replace(/\D/g, '');
+  if (d && !(d.startsWith('55') && d.length >= 12)) d = '55' + d;
+  return 'https://wa.me/' + d + '?text=' + encodeURIComponent(texto);
+}
+const F_NOTA = '"Courier Prime", "Courier New", monospace', F_MARCA = 'Poppins, "DM Sans", sans-serif';
+async function fontesRecibo() {
+  if (!document.fonts || !document.fonts.load) return;
+  const espera = Promise.all(['400 14px "Courier Prime"', '700 14px "Courier Prime"', '700 18px Poppins'].map((f) => document.fonts.load(f).catch(() => null)));
+  await Promise.race([espera, new Promise((ok) => setTimeout(ok, 2500))]);
+}
+/** Desenha o recibo num canvas (o mesmo desenho aparece na tela e vai na imagem salva). */
+function desenharRecibo(r) {
+  const W = 360, P = 18, ESC = 3;
+  function passo(ctx) {
+    let y = 0;
+    const cor = (c) => { if (ctx) ctx.fillStyle = c; };
+    const fonte = (peso, tam, fam) => { if (ctx) ctx.font = peso + ' ' + tam + 'px ' + (fam || F_NOTA); };
+    const medir = (t, peso, tam, fam) => { const m = medidor; m.font = peso + ' ' + tam + 'px ' + (fam || F_NOTA); return m.measureText(t).width; };
+    const quebrar = (t, peso, tam, larg) => {
+      const palavras = String(t).split(' '); const out = []; let at = '';
+      palavras.forEach((w) => { const prova = at ? at + ' ' + w : w; if (medir(prova, peso, tam) <= larg || !at) at = prova; else { out.push(at); at = w; } });
+      if (at) out.push(at); return out;
+    };
+    const texto = (t, x, peso, tam, c, alinhar, fam) => { if (!ctx) return; fonte(peso, tam, fam); cor(c); ctx.textAlign = alinhar || 'left'; ctx.fillText(t, x, y); };
+    const tracejado = () => { y += 12; if (ctx) { ctx.strokeStyle = '#CFC9BD'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(P, y); ctx.lineTo(W - P, y); ctx.stroke(); ctx.setLineDash([]); } y += 12; };
+    const par = (a, b, opt) => {
+      opt = opt || {}; const tam = opt.tam || 13.5, peso = opt.peso || '400', c = opt.cor || '#17140F';
+      const largB = b != null ? medir(b, peso, tam) : 0;
+      const linhasA = quebrar(a, peso, tam, W - 2 * P - largB - 10);
+      linhasA.forEach((ln, i) => { y += tam + 6; texto(ln, P, peso, tam, c); if (i === 0 && b != null) texto(b, W - P, peso, tam, c, 'right'); });
+    };
+    // cabeçalho
+    if (ctx) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, 10000); ctx.fillStyle = '#17140F'; ctx.fillRect(0, 0, W, 54); ctx.fillStyle = '#FCB800'; ctx.fillRect(0, 54, W, 6); }
+    y = 34; texto(EMPRESA, P, '700', 18, '#FCB800', 'left', F_MARCA);
+    texto('Recibo nº ' + r.numero, W - P, '400', 12, '#FFFFFF', 'right');
+    y = 64;
+    // cliente
+    y += 16; texto('Cliente', P, '400', 12, '#6B665C');
+    quebrar(r.cliente, '700', 15.5, W - 2 * P).forEach((ln) => { y += 21; texto(ln, P, '700', 15.5, '#17140F'); });
+    if (r.tel) { y += 19; texto(r.tel, P, '400', 13.5, '#6B665C'); }
+    if (r.end) quebrar(r.end, '400', 13.5, W - 2 * P).forEach((ln) => { y += 19; texto(ln, P, '400', 13.5, '#6B665C'); });
+    tracejado(); y -= 6;
+    par('Retirada', r.retirada); par('Devolução', r.devolucao); par('Período', r.periodo);
+    tracejado(); y -= 6;
+    r.linhas.forEach((x) => { par(x.txt, x.valor != null ? money(x.valor) : null); if (x.sub) { y += 16; texto(x.sub, P, '400', 12, '#6B665C'); } });
+    if (r.acrescimo) par(r.acrescimo.txt, money(r.acrescimo.valor), { cor: '#6B665C' });
+    y += 14; if (ctx) { ctx.fillStyle = '#17140F'; ctx.fillRect(P, y, W - 2 * P, 2); } y += 8;
+    y += 24; texto('Valor total', P, '700', 15, '#17140F'); texto(money(r.total), W - P, '700', 21, '#17140F', 'right');
+    // assinatura
+    y += 58; if (ctx) { ctx.fillStyle = '#17140F'; ctx.fillRect(44, y, W - 88, 1); }
+    y += 20; texto(EMPRESA, W / 2, '700', 13.5, '#17140F', 'center');
+    y += 17; texto('Emitido em ' + r.emitido, W / 2, '400', 12, '#6B665C', 'center');
+    return y + 24;
+  }
+  const medidor = document.createElement('canvas').getContext('2d');
+  const H = Math.ceil(passo(null));
+  const cv = document.createElement('canvas'); cv.width = W * ESC; cv.height = H * ESC;
+  const ctx = cv.getContext('2d'); ctx.scale(ESC, ESC); ctx.textBaseline = 'alphabetic';
+  passo(ctx);
+  return cv;
+}
+let reciboBlob = null, reciboNome = '';
+VIEWS.recibo = function (p) {
+  const l = locacoes().find((x) => x.id === p.id);
+  if (!l) return naoEncontrado('Recibo');
+  const r = dadosRecibo(l), txt = textoRecibo(r);
+  const podeSalvar = !!downloadsNs || !(window.claude && window.claude.use);
+  const h = '<div class="recibo-wrap"><img id="rec-img" alt="Recibo nº ' + esc(r.numero) + ' de ' + esc(r.cliente) + ', valor total ' + esc(money(r.total)) + '"><div class="loading" id="rec-load">Montando o recibo…</div></div>' +
+    '<div class="stack" style="margin-top:16px">' +
+    (podeSalvar ? btn('Salvar imagem do recibo', 'salvarRecibo', { icon: 'trayArrowDown' }) : '<p class="help" style="text-align:center">Para salvar, toque e segure na imagem do recibo.</p>') +
+    '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(waLink(r.tel, txt)) + '">' + ic('whatsapp') + 'Enviar em texto pelo WhatsApp</a>' +
+    btn('Copiar texto do recibo', 'copiarRecibo', { cls: 'btn-ghost', icon: 'contentCopy' }) + '</div>' +
+    '<p class="help" style="text-align:center;margin-top:10px">' + (r.tel ? 'O WhatsApp abre na conversa com ' + esc(r.cliente) + '.' : 'Esta locação não tem telefone: o WhatsApp vai pedir para você escolher o contato.') + '</p>';
+  return {
+    titulo: 'Recibo nº ' + r.numero, html: h,
+    mount: async () => {
+      p.texto = txt; reciboBlob = null;
+      reciboNome = 'recibo-' + r.numero + '-' + norm(r.cliente).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+      await fontesRecibo();
+      const cv = desenharRecibo(r);
+      const img = $('#rec-img'); if (!img) return;
+      img.src = cv.toDataURL('image/png');
+      const ld = $('#rec-load'); if (ld) ld.remove();
+      cv.toBlob((b) => { reciboBlob = b; }, 'image/png');
+    },
+  };
 };
 
 /* ---------- Formulário de locação ---------- */
@@ -495,7 +634,7 @@ VIEWS.pagamentoForm = function (p) {
 
 VIEWS.estoque = function () {
   const hoje = hojeISO();
-  const disp = R.disponibilidadeProdutos(produtos(), locacoes(), hoje, hoje, hoje);
+  const disp = dispAgora(produtos(), locacoes(), hoje);
   const resumo = R.resumoEstoque(disp);
   const TL = { mesa: 'Mesa', cadeira: 'Cadeira', outro: 'Outro item' };
   const TI = { mesa: 'tableFurniture', cadeira: 'seatOutline', outro: 'packageVariantClosed' };
@@ -508,7 +647,7 @@ VIEWS.estoque = function () {
     '<div class="row-between" style="align-items:baseline"><div class="title">Jogo completo</div><span class="mono" style="font-size:15px">' + money(cj.preco) + '<span class="muted" style="font-family:var(--fText);font-weight:400;font-size:13px">/dia</span></span></div>' +
     '<div class="sub">1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras' + (cj.ok ? ' · ' + esc(cj.mesa.nome) + ' e ' + esc(cj.cadeira.nome) : '') + '</div>' +
     (cj.ok
-      ? '<div class="row-between" style="margin-top:8px"><span class="muted" style="font-size:13.5px"><span class="mono" style="color:var(--ink);font-size:14.5px">' + resumo.jogosCompletos + '</span> jogos livres hoje</span>' + btn('Editar', 'editJogo', { cls: 'btn-ghost', sm: true, icon: 'pencilOutline' }) + '</div>'
+      ? '<div class="row-between" style="margin-top:8px"><span class="muted" style="font-size:13.5px"><span class="mono" style="color:var(--ink);font-size:14.5px">' + resumo.jogosCompletos + '</span> jogos livres</span>' + btn('Editar', 'editJogo', { cls: 'btn-ghost', sm: true, icon: 'pencilOutline' }) + '</div>'
       : '<div class="hint" style="margin-top:8px">Cadastre pelo menos uma mesa e uma cadeira para usar jogos completos.</div>') +
     '</div></div></div>';
   h += '<h2 class="sec">Itens do estoque</h2>';
@@ -690,6 +829,35 @@ const ACT = {
   menos: (d) => mudarQtd(d.k, -1),
   salvarLoc: () => salvarLocacao(false),
   editJogo: () => ir('jogoForm', {}),
+  gerarRecibo: (d) => tentar(async () => {
+    const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
+    if (!l.recibo_numero) {
+      const prox = S.locacoes.reduce((m, x) => Math.max(m, Number(x.recibo_numero) || 0), 0) + 1;
+      await put('locacoes', Object.assign({}, l, { recibo_numero: prox }));
+    }
+    ir('recibo', { id: d.id });
+  }),
+  salvarRecibo: async () => {
+    if (!reciboBlob) return toast('O recibo ainda está sendo montado. Tente de novo em um instante.');
+    if (downloadsNs) {
+      try { const r = await downloadsNs.save({ filename: reciboNome, data: reciboBlob }); if (r && r.status === 'saved') toast('Recibo salvo'); }
+      catch (e) {
+        const c = e && e.code;
+        if (c === 'declined') return;
+        if (c === 'host_unavailable') toast('Este app não salva arquivos. Abra o link no navegador para salvar.');
+        else if (c === 'rate_limited') toast('Aguarde um instante e tente de novo.');
+        else toast('Não foi possível salvar. Toque e segure na imagem para salvar.');
+      }
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(reciboBlob); a.download = reciboNome;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  },
+  copiarRecibo: () => {
+    const t = atual().params.texto || '';
+    try { navigator.clipboard.writeText(t).then(() => toast('Texto do recibo copiado'), () => toast('Não foi possível copiar.')); }
+    catch (e) { toast('Não foi possível copiar.'); }
+  },
   salvarJogo: () => tentar(async () => {
     const fs = fsAtual(); const v = parseNum(fs.preco);
     if (!(v >= 0) || String(fs.preco).trim() === '') return erroForm('Informe o preço do jogo.');
@@ -807,16 +975,16 @@ function dadosExemplo() {
       { id: 'c4', nome: 'Carlos Mendes', telefone: '', endereco: '', observacoes: '' },
     ],
     locacoes: [
-      { id: 'l1', cliente_id: 'c1', cliente_nome: 'Maria Souza', cliente_telefone: '(68) 99912-3344', endereco: 'Rua Rio Grande do Sul, 120, Centro, Rio Branco', data_retirada: d(-3), data_devolucao_prevista: d(-2), data_devolucao_real: null, valor_base: 80, dias: 1, percentual_acrescimo: 0, valor_total: 80, observacoes: 'Aniversário, montar no quintal', itens: [jm(4), jc(4)] },
-      { id: 'l2', cliente_id: 'c2', cliente_nome: 'João Lima', cliente_telefone: '(68) 98877-1020', endereco: '', data_retirada: d(-1), data_devolucao_prevista: d(0), data_devolucao_real: null, valor_base: 60, dias: 1, percentual_acrescimo: 0, valor_total: 60, observacoes: '', itens: [jm(3), jc(3)] },
-      { id: 'l3', cliente_id: 'c3', cliente_nome: 'Ana Pereira', cliente_telefone: '(68) 99230-5566', endereco: '', data_retirada: d(4), data_devolucao_prevista: d(6), data_devolucao_real: null, valor_base: 200, dias: 2, percentual_acrescimo: 10, valor_total: 220, observacoes: '', itens: [jm(5), jc(5), it('p3', 'Toalha de mesa', 'outro', 5)] },
-      { id: 'l4', cliente_id: 'c4', cliente_nome: 'Carlos Mendes', cliente_telefone: '', endereco: '', data_retirada: d(-10), data_devolucao_prevista: d(-8), data_devolucao_real: d(-8), valor_base: 100, dias: 2, percentual_acrescimo: 10, valor_total: 110, observacoes: '', itens: [it('p2', C, 'cadeira', 30)] },
+      { id: 'l1', cliente_id: 'c1', cliente_nome: 'Maria Souza', cliente_telefone: '(68) 99912-3344', endereco: 'Rua Rio Grande do Sul, 120, Centro, Rio Branco', data_retirada: d(-3), data_devolucao_prevista: d(-2), data_devolucao_real: null, valor_base: 48, dias: 1, percentual_acrescimo: 0, valor_total: 48, observacoes: 'Aniversário, montar no quintal', itens: [jm(4), jc(4)] },
+      { id: 'l2', cliente_id: 'c2', cliente_nome: 'João Lima', cliente_telefone: '(68) 98877-1020', endereco: '', data_retirada: d(-1), data_devolucao_prevista: d(0), data_devolucao_real: null, valor_base: 36, dias: 1, percentual_acrescimo: 0, valor_total: 36, observacoes: '', itens: [jm(3), jc(3)] },
+      { id: 'l3', cliente_id: 'c3', cliente_nome: 'Ana Pereira', cliente_telefone: '(68) 99230-5566', endereco: '', data_retirada: d(4), data_devolucao_prevista: d(6), data_devolucao_real: null, valor_base: 85, dias: 2, percentual_acrescimo: 10, valor_total: 93.5, observacoes: '', itens: [jm(5), jc(5), it('p3', 'Toalha de mesa', 'outro', 5)] },
+      { id: 'l4', cliente_id: 'c4', cliente_nome: 'Carlos Mendes', cliente_telefone: '', endereco: '', data_retirada: d(-10), data_devolucao_prevista: d(-8), data_devolucao_real: d(-8), valor_base: 75, dias: 2, percentual_acrescimo: 10, valor_total: 82.5, observacoes: '', itens: [it('p2', C, 'cadeira', 30)] },
     ],
     pagamentos: [
       { id: 'g1', locacao_id: 'l1', valor: 30, data: d(-3), observacao: 'Sinal na criação da locação' },
-      { id: 'g2', locacao_id: 'l2', valor: 60, data: d(-1), observacao: 'Pix' },
+      { id: 'g2', locacao_id: 'l2', valor: 36, data: d(-1), observacao: 'Pix' },
       { id: 'g3', locacao_id: 'l3', valor: 50, data: d(0), observacao: 'Sinal na criação da locação' },
-      { id: 'g4', locacao_id: 'l4', valor: 110, data: d(-8), observacao: 'Dinheiro' },
+      { id: 'g4', locacao_id: 'l4', valor: 82.5, data: d(-8), observacao: 'Dinheiro' },
     ],
     config: [],
     despesas: [
@@ -832,6 +1000,7 @@ async function iniciar() {
   const h = location.hash.slice(1); if (TABS.some((t) => t[0] === h)) tab = h;
   let banco = null;
   try { if (window.claude && typeof window.claude.use === 'function') banco = await window.claude.use('db'); } catch (e) { banco = null; }
+  try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then((d) => { downloadsNs = d || null; if (atual().view === 'recibo') render(); }).catch(() => null); } catch (e) { /* sem downloads */ }
   if (!banco) return iniciarLocal();
   db = banco; modo = 'carregando';
   const timer = setTimeout(() => { semConexao = true; if (modo === 'carregando') { modo = 'nuvem'; render(true); } else renderBanner(); }, 10000);
