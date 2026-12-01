@@ -1,0 +1,853 @@
+"use strict";
+(function () {
+const ICONS = /*ICONS*/{};
+const $ = (s) => document.querySelector(s);
+
+/* ================= Utilidades ================= */
+function ic(nome, tam) { tam = tam || 20; return '<svg class="ic" width="' + tam + '" height="' + tam + '" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + ICONS[nome] + '"/></svg>'; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function norm(s) { return String(s || '').trim().toLowerCase(); }
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const pad = (n) => String(n).padStart(2, '0');
+function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function hojeISO() { return iso(new Date()); }
+function addDias(s, n) { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return iso(d); }
+function hojeExtenso() { const d = new Date(); return d.getDate() + ' de ' + MESES[d.getMonth()] + ' de ' + d.getFullYear(); }
+function fmtBR(s) { if (!s) return ''; const p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+function fmtDM(s) { if (!s) return ''; const p = s.split('-'); return p[2] + '/' + p[1]; }
+function money(n) { return 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function diasEntre(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000); }
+function umDia(n) { return n === 1 ? '1 dia' : n + ' dias'; }
+function parseNum(s) {
+  let t = String(s == null ? '' : s).replace(/R\$|\s/g, '');
+  if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Number(t); return isFinite(n) ? n : NaN;
+}
+function numInput(n) { n = Math.round((Number(n) || 0) * 100) / 100; return Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', ','); }
+function mesRefAtual() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+function mesAdj(ref, delta) { const [y, m] = ref.split('-').map(Number); const d = new Date(y, m - 1 + delta, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+function mesLabel(ref) { const [y, m] = ref.split('-').map(Number); const n = MESES[m - 1]; return n.charAt(0).toUpperCase() + n.slice(1) + ' ' + y; }
+
+function descreverPrazo(l, st, hoje) {
+  if (st === 'concluida') return 'Devolvida em ' + fmtBR(l.data_devolucao_real);
+  if (st === 'atrasada') return 'Atrasada há ' + umDia(diasEntre(l.data_devolucao_prevista, hoje));
+  if (st === 'futura') { const n = diasEntre(hoje, l.data_retirada); return n === 1 ? 'Retira amanhã' : 'Retira em ' + umDia(n); }
+  const n = diasEntre(hoje, l.data_devolucao_prevista);
+  if (n === 0) return 'Devolve hoje';
+  return n === 1 ? 'Devolve amanhã' : 'Devolve em ' + umDia(n);
+}
+
+/* ================= Dados ================= */
+const COLS = ['produtos', 'clientes', 'locacoes', 'pagamentos', 'despesas', 'config'];
+const vazio = () => ({ produtos: [], clientes: [], locacoes: [], pagamentos: [], despesas: [], config: [] });
+let real = vazio(), demo = null, S = real;
+let modo = 'carregando'; // 'nuvem' | 'local' | 'carregando'
+let db = null, prontos = new Set(), semConexao = false;
+const LS_KEY = 'gestor-locacoes-v2';
+
+function limpo(o) { const c = Object.assign({}, o); delete c.id; delete c.valor_pago; return JSON.parse(JSON.stringify(c)); }
+
+async function put(col, obj) {
+  const o = Object.assign({}, obj); if (!o.id) o.id = uid();
+  const arr = S[col]; const i = arr.findIndex((x) => x.id === o.id);
+  if (i >= 0) arr[i] = o; else arr.push(o);
+  if (S === demo) return o;
+  if (modo === 'local') { salvarLocal(); return o; }
+  if (db) {
+    try { await db.collection(col).doc(o.id).set(limpo(o)); }
+    catch (e) { erroSalvar(e); throw e; }
+  }
+  return o;
+}
+async function del(col, id) {
+  S[col] = S[col].filter((x) => x.id !== id);
+  if (S === demo) return;
+  if (modo === 'local') { salvarLocal(); return; }
+  if (db) { try { await db.collection(col).doc(id).delete(); } catch (e) { erroSalvar(e); throw e; } }
+}
+function erroSalvar(e) {
+  const code = e && e.code;
+  if (code === 'quota_exceeded') toast('O espaço de dados está cheio. Exclua registros antigos para continuar.');
+  else if (code === 'invalid_argument') toast('Você só pode ver estes dados, não alterar.');
+  else toast('Não foi possível salvar. Confira a internet e tente de novo.');
+}
+function salvarLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(real)); } catch (e) { /* sem espaço */ } }
+function carregarLocal() { try { const r = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (r) COLS.forEach((c) => { real[c] = Array.isArray(r[c]) ? r[c] : []; }); } catch (e) { /* ignora */ } }
+
+function pagoDe(id) { return S.pagamentos.reduce((s, p) => s + (p.locacao_id === id ? Number(p.valor) || 0 : 0), 0); }
+function locacoes() {
+  return S.locacoes.map((l) => Object.assign({}, l, { itens: l.itens || [], valor_pago: pagoDe(l.id) }))
+    .sort((a, b) => String(b.data_retirada).localeCompare(String(a.data_retirada)));
+}
+function produtos() { return S.produtos.slice().sort((a, b) => String(a.tipo).localeCompare(b.tipo) || String(a.nome).localeCompare(b.nome)); }
+function clientes() { return S.clientes.slice().sort((a, b) => String(a.nome).localeCompare(b.nome)); }
+/* Jogo completo: item próprio, com preço próprio por diária. Usa 1 mesa + 4 cadeiras do estoque. */
+const PRECO_JOGO_PADRAO = 12;
+function cfgJogo() {
+  const c = S.config.find((x) => x.id === 'jogo') || {};
+  const prods = produtos();
+  const mesa = prods.find((p) => p.id === c.mesa_id && p.tipo === 'mesa') || prods.find((p) => p.tipo === 'mesa') || null;
+  const cadeira = prods.find((p) => p.id === c.cadeira_id && p.tipo === 'cadeira') || prods.find((p) => p.tipo === 'cadeira') || null;
+  const preco = c.preco_jogo != null ? Number(c.preco_jogo) || 0 : PRECO_JOGO_PADRAO;
+  return { preco: preco, mesa: mesa, cadeira: cadeira, ok: !!(mesa && cadeira) };
+}
+function jogosDe(itens) { const m = (itens || []).find((i) => i.do_jogo && i.produto_tipo === 'mesa'); return m ? Number(m.quantidade) || 0 : 0; }
+function avulsosDe(itens) { return (itens || []).filter((i) => !i.do_jogo); }
+function mapsUrl(end) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(end); }
+function pendenteDe(l) { return Math.max(0, (Number(l.valor_total) || 0) - (Number(l.valor_pago) || 0)); }
+
+/* ================= Navegação ================= */
+const TABS = [['inicio', 'Início', 'homeVariantOutline'], ['locacoes', 'Locações', 'calendarMonthOutline'], ['estoque', 'Estoque', 'tableFurniture'], ['clientes', 'Clientes', 'accountGroupOutline'], ['financeiro', 'Financeiro', 'cashMultiple']];
+const FORMS = new Set(['locacaoForm', 'pagamentoForm', 'produtoForm', 'clienteForm', 'despesaForm']);
+let tab = 'inicio', pilha = [];
+let filtroLoc = 'todas', mesRef = mesRefAtual();
+
+function atual() { return pilha.length ? pilha[pilha.length - 1] : { view: tab, params: {} }; }
+function ir(view, params) { pilha.push({ view: view, params: params || {} }); render(true); }
+function voltar() { pilha.pop(); render(true); }
+function setTab(t, semHash) {
+  if (!TABS.some((x) => x[0] === t)) t = 'inicio';
+  tab = t; pilha = [];
+  if (!semHash) { try { if (location.hash.slice(1) !== t) location.hash = t; } catch (e) { /* ignora */ } }
+  render(true);
+}
+
+function render(topo) {
+  if (modo === 'carregando') return;
+  const a = atual();
+  const v = VIEWS[a.view](a.params);
+  $('#topbar').innerHTML = pilha.length
+    ? '<header class="top"><button class="iconbtn" data-act="voltar" aria-label="Voltar">' + ic('arrowLeft', 24) + '</button><h1>' + esc(v.titulo || '') + '</h1></header>'
+    : '';
+  $('#view').innerHTML = v.html;
+  if (v.mount) v.mount();
+  $('#tabs').innerHTML = '<div class="in">' + TABS.map((t) => '<button data-act="tab" data-tab="' + t[0] + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[2], 26) + '<span>' + t[1] + '</span></button>').join('') + '</div>';
+  renderBanner();
+  if (topo) window.scrollTo(0, 0);
+}
+function aoMudarDados() {
+  if (modo === 'carregando') return;
+  if (FORMS.has(atual().view)) return; // não apaga o que a pessoa está digitando
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+}
+function renderBanner() {
+  let h = '';
+  if (S === demo) h = '<div class="banner info">' + ic('flaskOutline') + '<span>Modo de exemplo: nada é salvo.</span><button class="btn btn-sm btn-outline" data-act="sairDemo">Sair do exemplo</button></div>';
+  else if (modo === 'local') h = '<div class="banner">' + ic('alertCircleOutline') + '<span>Salvando só neste navegador. Abra pelo link do Claude, com sua conta, para salvar online.</span></div>';
+  else if (semConexao) h = '<div class="banner">' + ic('alertCircleOutline') + '<span>Sem conexão com o servidor. Os dados podem estar desatualizados.</span></div>';
+  $('#banner').innerHTML = h;
+}
+
+/* ================= Peças visuais ================= */
+const ST_LABEL = { futura: 'Futura', ativa: 'Ativa', atrasada: 'Atrasada', concluida: 'Concluída' };
+const ST_TONE = { futura: 'neutral', ativa: 'info', atrasada: 'danger', concluida: 'neutral' };
+function badge(st) { return '<span class="badge t-' + ST_TONE[st] + '"><i></i>' + ST_LABEL[st] + '</span>'; }
+function nJogos(n) { return n + (n === 1 ? ' jogo completo' : ' jogos completos'); }
+function itensResumo(itens) {
+  const j = jogosDe(itens);
+  const partes = avulsosDe(itens).map((i) => i.quantidade + 'x ' + i.produto_nome);
+  if (j) partes.unshift(nJogos(j));
+  return partes.join(' · ');
+}
+function vazioBox(texto, icone, acao) { return '<div class="empty">' + (icone ? ic(icone, 26) : '') + '<div>' + esc(texto) + '</div>' + (acao || '') + '</div>'; }
+function btn(label, act, opts) {
+  opts = opts || {};
+  return '<button class="btn ' + (opts.cls || 'btn-primary') + (opts.sm ? ' btn-sm' : '') + '" data-act="' + act + '"' + (opts.id != null ? ' data-id="' + esc(opts.id) + '"' : '') + '>' + (opts.icon ? ic(opts.icon, opts.sm ? 18 : 20) : '') + esc(label) + '</button>';
+}
+
+function ficha(l, hoje) {
+  const st = R.statusLocacao(l, hoje);
+  const pend = pendenteDe(l);
+  const prazo = descreverPrazo(l, st, hoje);
+  const pc = st === 'atrasada' ? 'c-danger' : (st === 'ativa' && l.data_devolucao_prevista === hoje ? 'c-warn' : '');
+  return '<button class="ficha" data-act="abrirLoc" data-id="' + esc(l.id) + '" aria-label="Locação de ' + esc(l.cliente_nome) + '. ' + esc(prazo) + '">' +
+    '<div class="ficha-top"><div class="row-between"><span class="ficha-nome">' + esc(l.cliente_nome) + '</span>' + badge(st) + '</div>' +
+    '<div class="sub">' + esc(itensResumo(l.itens)) + '</div></div>' +
+    '<div class="perfura" aria-hidden="true"></div>' +
+    '<div class="ficha-bot"><div class="row-between"><span class="mono muted" style="font-size:14px">' + fmtDM(l.data_retirada) + ' → ' + fmtDM(l.data_devolucao_prevista) + '</span><span class="prazo ' + pc + '">' + esc(prazo) + '</span></div>' +
+    '<div class="row-between"><span class="mono" style="font-size:17px">' + money(l.valor_total) + '</span>' +
+    (pend > 0 ? '<span class="prazo c-danger">Falta ' + money(pend) + '</span>' : '<span class="prazo c-ok">Pago</span>') + '</div></div></button>';
+}
+
+function faixa(prodDisp, locsSt, tipo) {
+  const doTipo = prodDisp.filter((p) => p.tipo === tipo);
+  const total = doTipo.reduce((s, p) => s + (Number(p.quantidade_total) || 0), 0);
+  const livres = doTipo.reduce((s, p) => s + p.disponivel, 0);
+  const comp = Math.max(0, total - livres);
+  let atr = 0;
+  locsSt.forEach((l) => { if (l.status === 'atrasada') l.itens.forEach((i) => { if (i.produto_tipo === tipo) atr += Number(i.quantidade) || 0; }); });
+  atr = Math.min(comp, atr);
+  return { total: total, livres: livres, atrasadas: atr, noPrazo: comp - atr };
+}
+function stockBar(titulo, f) {
+  const seg = (n, c) => (n > 0 ? '<i style="flex:' + n + ';background:' + c + '"></i>' : '');
+  return '<div class="sbar"><div class="sbar-head"><span class="sbar-title">' + titulo + '</span><span style="font-size:13.5px;color:var(--nightSoft)"><span class="mono" style="color:#fff;font-size:15px">' + f.livres + '</span> livres de <span class="mono">' + f.total + '</span></span></div>' +
+    '<div class="sbar-track">' + seg(f.livres, 'var(--signal)') + seg(f.noPrazo, 'rgba(255,255,255,.4)') + seg(f.atrasadas, '#FF8A7E') + '</div>' +
+    '<div class="legend"><span><b style="background:var(--signal)"></b>' + f.livres + ' livres</span><span><b style="background:rgba(255,255,255,.4)"></b>' + f.noPrazo + ' alugadas</span>' +
+    (f.atrasadas > 0 ? '<span><b style="background:#FF8A7E"></b>' + f.atrasadas + ' atrasadas</span>' : '') + '</div></div>';
+}
+/** O endereço inteiro é o link: um toque abre direto no Google Maps. */
+function enderecoLink(end) {
+  return '<a class="addr" target="_blank" rel="noopener" href="' + esc(mapsUrl(end)) + '" aria-label="Abrir ' + esc(end) + ' no Google Maps">' +
+    '<span class="addr-ico">' + ic('mapMarkerOutline', 22) + '</span><span class="grow"><span class="addr-txt">' + esc(end) + '</span><span class="addr-sub">Abrir no Google Maps</span></span>' + ic('chevronRight', 22) + '</a>';
+}
+function linha(label, valor, o) {
+  o = o || {};
+  return '<div class="srow compact" style="justify-content:space-between"><span class="muted" style="font-size:14.5px">' + esc(label) + '</span><span class="' + (o.mono ? 'mono' : '') + '" style="text-align:right;font-weight:' + (o.forte ? 700 : 500) + ';font-size:' + (o.forte ? 17 : 14.5) + 'px;' + (o.cor ? 'color:' + o.cor : '') + '">' + esc(valor) + '</span></div>';
+}
+function naoEncontrado(titulo) { return { titulo: titulo, html: vazioBox('Este registro não existe mais. Ele pode ter sido excluído.', 'alertCircleOutline', btn('Voltar', 'voltar', { cls: 'btn-outline', sm: true })) }; }
+
+/* ================= Telas ================= */
+const VIEWS = {};
+
+VIEWS.inicio = function () {
+  const hoje = hojeISO();
+  const prods = produtos(), locs = locacoes();
+  const disp = R.disponibilidadeProdutos(prods, locs, hoje, hoje, hoje);
+  const resumo = R.resumoEstoque(disp);
+  const comSt = locs.map((l) => Object.assign({}, l, { status: R.statusLocacao(l, hoje) }));
+  const futuras = comSt.filter((l) => l.status === 'futura').sort((a, b) => a.data_retirada.localeCompare(b.data_retirada));
+  const atrasadas = comSt.filter((l) => l.status === 'atrasada');
+  const devol = comSt.filter((l) => l.status === 'atrasada' || (l.status === 'ativa' && l.data_devolucao_prevista === hoje))
+    .sort((a, b) => a.data_devolucao_prevista.localeCompare(b.data_devolucao_prevista));
+  const aReceber = locs.reduce((s, l) => s + pendenteDe(l), 0);
+  const mes = mesRefAtual();
+  const recebido = S.pagamentos.filter((p) => String(p.data).slice(0, 7) === mes).reduce((s, p) => s + (Number(p.valor) || 0), 0);
+  const gastos = S.despesas.filter((d) => String(d.data).slice(0, 7) === mes).reduce((s, d) => s + (Number(d.valor) || 0), 0);
+  const caixa = recebido - gastos;
+
+  let h = '<div style="margin-bottom:16px"><div class="pagedate">' + hojeExtenso() + '</div><h1 class="page">Início</h1></div>';
+  if (!prods.length) {
+    h += '<div class="section">' + vazioBox('Cadastre suas mesas e cadeiras no Estoque para começar a controlar as locações.', 'tableFurniture',
+      '<div class="stack" style="width:100%">' + btn('Cadastrar no Estoque', 'novoProduto', { icon: 'plus' }) +
+      (S === real ? btn('Ver como funciona, com dados de exemplo', 'entrarDemo', { cls: 'btn-outline', icon: 'flaskOutline' }) : '') + '</div>') + '</div>';
+  } else {
+    h += '<section class="hero" aria-label="Estoque livre hoje"><div class="hero-label">Jogos completos livres hoje</div><div class="hero-num">' + resumo.jogosCompletos + '</div>' +
+      '<div class="hero-sub">1 jogo = 1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras</div>' +
+      stockBar('Cadeiras', faixa(disp, comSt, 'cadeira')) + stockBar('Mesas', faixa(disp, comSt, 'mesa')) + '</section>';
+  }
+  if (atrasadas.length) {
+    h += '<button class="alerta" data-act="verAtrasadas">' + ic('alertCircleOutline', 22) + '<span>' + (atrasadas.length === 1 ? '1 locação atrasada' : atrasadas.length + ' locações atrasadas') + '</span>' + ic('chevronRight', 22) + '</button>';
+  }
+  h += '<div class="sheet cols" style="margin-bottom:28px"><div class="col"><div class="lbl">A receber</div><div class="mono" style="font-size:19px;margin-top:4px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '</div><div class="sub" style="font-size:12.5px">de todas as locações</div></div>' +
+    '<div class="col"><div class="lbl">Caixa do mês</div><div class="mono" style="font-size:19px;margin-top:4px;color:' + (caixa < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(caixa) + '</div><div class="sub" style="font-size:12.5px">recebido − despesas</div></div></div>';
+  h += '<section class="section"><h2 class="sec">Devolvem hoje ou estão atrasadas</h2>' +
+    (devol.length ? devol.map((l) => ficha(l, hoje)).join('') : vazioBox('Nenhuma devolução pendente hoje.', 'checkCircleOutline')) + '</section>';
+  h += '<section class="section"><h2 class="sec">Próximas retiradas</h2>' +
+    (futuras.length ? futuras.slice(0, 5).map((l) => ficha(l, hoje)).join('') : vazioBox('Nenhuma retirada agendada.', 'calendarMonthOutline', btn('Nova locação', 'novaLoc', { cls: 'btn-outline', sm: true, icon: 'plus' }))) + '</section>';
+  return { html: h };
+};
+
+VIEWS.locacoes = function () {
+  const hoje = hojeISO();
+  const comSt = locacoes().map((l) => Object.assign({}, l, { status: R.statusLocacao(l, hoje) }));
+  const ordem = { atrasada: 0, ativa: 1, futura: 2, concluida: 3 };
+  const cont = { todas: comSt.length };
+  comSt.forEach((l) => { cont[l.status] = (cont[l.status] || 0) + 1; });
+  const FILTROS = [['todas', 'Todas'], ['atrasada', 'Atrasadas'], ['ativa', 'Ativas'], ['futura', 'Futuras'], ['concluida', 'Concluídas']];
+  const lista = (filtroLoc === 'todas' ? comSt : comSt.filter((l) => l.status === filtroLoc))
+    .sort((a, b) => ordem[a.status] - ordem[b.status] || a.data_retirada.localeCompare(b.data_retirada));
+  let h = '<div class="head"><h1 class="page">Locações</h1>' + btn('Nova', 'novaLoc', { sm: true, icon: 'plus' }) + '</div>';
+  h += '<div class="chips" role="group" aria-label="Filtrar locações">' + FILTROS.map((f) => '<button class="chip" data-act="filtro" data-f="' + f[0] + '" aria-pressed="' + (filtroLoc === f[0]) + '">' + f[1] + ' <span class="mono">' + (cont[f[0]] || 0) + '</span></button>').join('') + '</div>';
+  if (!lista.length) {
+    const lbl = (FILTROS.find((f) => f[0] === filtroLoc) || [, ''])[1].toLowerCase();
+    h += vazioBox(filtroLoc === 'todas' ? 'Nenhuma locação cadastrada ainda.' : 'Nenhuma locação ' + lbl + '.', 'calendarMonthOutline',
+      filtroLoc === 'todas' ? btn('Registrar a primeira locação', 'novaLoc', { icon: 'plus' }) : '');
+  } else h += lista.map((l) => ficha(l, hoje)).join('');
+  return { html: h };
+};
+
+VIEWS.locacao = function (p) {
+  const l = locacoes().find((x) => x.id === p.id);
+  if (!l) return naoEncontrado('Locação');
+  const hoje = hojeISO();
+  const st = R.statusLocacao(l, hoje);
+  const pend = pendenteDe(l);
+  const pags = S.pagamentos.filter((x) => x.locacao_id === l.id).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  let h = '<div style="margin-bottom:18px"><div class="row-between" style="align-items:flex-start;margin-bottom:6px"><h1 class="page" style="flex:1;min-width:0">' + esc(l.cliente_nome) + '</h1>' + badge(st) + '</div>' +
+    '<div style="font-weight:600;font-size:16px" class="' + (st === 'atrasada' ? 'c-danger' : '') + '">' + esc(descreverPrazo(l, st, hoje)) + '</div>' +
+    (l.cliente_telefone ? '<div class="muted" style="display:flex;align-items:center;gap:6px;margin-top:8px">' + ic('phoneOutline', 18) + '<span class="mono" style="font-size:14.5px">' + esc(l.cliente_telefone) + '</span></div>' : '') + '</div>';
+  h += '<div class="sheet" style="margin-bottom:16px">' + linha('Valor total', money(l.valor_total), { mono: 1, forte: 1 }) + linha('Já pago', money(l.valor_pago), { mono: 1 }) +
+    linha(pend > 0 ? 'Falta pagar' : 'Situação', pend > 0 ? money(pend) : 'Quitado', { mono: pend > 0, forte: 1, cor: pend > 0 ? 'var(--danger)' : 'var(--ok)' }) + '</div>';
+  h += '<div class="stack" style="margin-bottom:24px">' +
+    (st !== 'concluida' ? btn('Marcar como devolvida', 'devolver', { icon: 'checkCircleOutline', id: l.id }) : '') +
+    (pend > 0 ? btn('Registrar pagamento', 'pagar', { icon: 'cashPlus', id: l.id, cls: st !== 'concluida' ? 'btn-outline' : 'btn-primary' }) : '') + '</div>';
+  const jg = jogosDe(l.itens);
+  h += '<h2 class="sec">Itens</h2><div class="sheet" style="margin-bottom:20px">' +
+    (jg ? '<div class="srow compact"><span class="mono" style="font-size:17px;min-width:40px">' + jg + '</span><span class="grow"><span style="font-size:15.5px">' + (jg === 1 ? 'Jogo completo' : 'Jogos completos') + '</span><span class="sub" style="display:block">' + jg + ' mesa' + (jg > 1 ? 's' : '') + ' + ' + (jg * R.CADEIRAS_POR_JOGO) + ' cadeiras</span></span></div>' : '') +
+    avulsosDe(l.itens).map((i) => '<div class="srow compact"><span class="mono" style="font-size:17px;min-width:40px">' + esc(i.quantidade) + '</span><span style="font-size:15.5px">' + esc(i.produto_nome) + '</span></div>').join('') + '</div>';
+  h += '<h2 class="sec">Período e cálculo</h2><div class="sheet" style="margin-bottom:20px">' +
+    linha('Retirada', fmtBR(l.data_retirada), { mono: 1 }) + linha('Devolução prevista', fmtBR(l.data_devolucao_prevista), { mono: 1 }) +
+    (l.data_devolucao_real ? linha('Devolvida em', fmtBR(l.data_devolucao_real), { mono: 1 }) : '') +
+    linha('Período', l.dias + ' diária' + (l.dias > 1 ? 's' : '')) + linha('Valor base', money(l.valor_base), { mono: 1 }) + linha('Acréscimo por período', l.percentual_acrescimo + '%', { mono: 1 }) + '</div>';
+  if (l.endereco) {
+    h += '<h2 class="sec">Endereço do evento</h2>' + enderecoLink(l.endereco) + '<div style="height:20px"></div>';
+  }
+  if (pags.length) {
+    h += '<h2 class="sec">Pagamentos recebidos</h2><div class="sheet" style="margin-bottom:20px">' + pags.map((x) => '<div class="srow" style="justify-content:space-between"><div class="grow"><div class="mono" style="font-size:14.5px">' + fmtBR(x.data) + '</div>' + (x.observacao ? '<div class="sub">' + esc(x.observacao) + '</div>' : '') + '</div><span class="mono c-ok" style="font-size:15.5px">' + money(x.valor) + '</span></div>').join('') + '</div>';
+  }
+  if (l.observacoes) h += '<h2 class="sec">Observações</h2><div class="card" style="margin-bottom:20px;white-space:pre-line">' + esc(l.observacoes) + '</div>';
+  h += '<div class="stack">' + (st === 'concluida' ? btn('Reabrir locação', 'reabrir', { cls: 'btn-outline', icon: 'calendarRefreshOutline', id: l.id }) : '') +
+    btn('Editar locação', 'editLoc', { cls: 'btn-outline', icon: 'pencilOutline', id: l.id }) + btn('Excluir locação', 'excluirLoc', { cls: 'btn-danger', icon: 'trashCanOutline', id: l.id }) + '</div>';
+  return { titulo: 'Locação', html: h };
+};
+
+/* ---------- Formulário de locação ---------- */
+function initLocForm(id) {
+  if (id) {
+    const l = S.locacoes.find((x) => x.id === id); if (!l) return null;
+    const j = jogosDe(l.itens); const qtd = {};
+    avulsosDe(l.itens).forEach((i) => { qtd[i.produto_id] = String((Number(qtd[i.produto_id]) || 0) + (Number(i.quantidade) || 0)); });
+    return { id: id, clienteNome: l.cliente_nome || '', telefone: l.cliente_telefone || '', endereco: l.endereco || '',
+      jogos: j ? String(j) : '', qtd: qtd,
+      retirada: l.data_retirada, devolucao: l.data_devolucao_prevista, valorBase: numInput(l.valor_base), baseAuto: false, sinal: '0', obs: l.observacoes || '' };
+  }
+  return { id: null, clienteNome: '', telefone: '', endereco: '', jogos: '', qtd: {},
+    retirada: hojeISO(), devolucao: '', valorBase: '0', baseAuto: true, sinal: '0', obs: '' };
+}
+/** Uma linha da lista "O que vai ser alugado": nome, preço, disponibilidade e a quantidade (digita direto). */
+function linhaEscolha(chave, nome, detalhe, valor) {
+  const n = Number(valor) || 0;
+  return '<div class="pick' + (n > 0 ? ' on' : '') + '" id="row-' + chave + '"><div class="grow"><div class="pick-nome">' + esc(nome) + '</div><div class="sub">' + detalhe + '</div><div class="hint" id="h-' + chave + '"></div></div>' +
+    '<div class="step"><button type="button" data-act="menos" data-k="' + chave + '" aria-label="Diminuir ' + esc(nome) + '">' + ic('minus', 20) + '</button>' +
+    '<input class="mono" data-q="' + chave + '" inputmode="numeric" placeholder="0" value="' + esc(valor || '') + '" aria-label="Quantidade de ' + esc(nome) + '">' +
+    '<button type="button" data-act="mais" data-k="' + chave + '" aria-label="Aumentar ' + esc(nome) + '">' + ic('plus', 20) + '</button></div></div>';
+}
+function escolhaHtml(fs) {
+  const cj = cfgJogo();
+  let h = '';
+  if (cj.ok) h += linhaEscolha('jogos', 'Jogo completo', '1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras · <span class="mono">' + money(cj.preco) + '</span>/dia', fs.jogos);
+  produtos().forEach((p) => { h += linhaEscolha(p.id, p.nome, '<span class="mono">' + money(p.valor_diaria) + '</span>/dia', fs.qtd[p.id]); });
+  return h;
+}
+/** Itens que a locação realmente usa do estoque: jogos viram mesas + cadeiras, mais os avulsos. */
+function expandirItens(fs) {
+  const prods = produtos(), cj = cfgJogo();
+  const j = Math.max(0, Math.floor(Number(fs.jogos) || 0));
+  const out = [];
+  if (j && cj.ok) {
+    out.push({ produto_id: cj.mesa.id, produto_nome: cj.mesa.nome, produto_tipo: 'mesa', quantidade: j, do_jogo: true });
+    out.push({ produto_id: cj.cadeira.id, produto_nome: cj.cadeira.nome, produto_tipo: 'cadeira', quantidade: j * R.CADEIRAS_POR_JOGO, do_jogo: true });
+  }
+  prods.forEach((pr) => {
+    const q = Math.max(0, Math.floor(Number(fs.qtd[pr.id]) || 0));
+    if (q > 0) out.push({ produto_id: pr.id, produto_nome: pr.nome, produto_tipo: pr.tipo, quantidade: q });
+  });
+  return out;
+}
+function somaPorProduto(itens) { const m = {}; itens.forEach((i) => { m[i.produto_id] = (m[i.produto_id] || 0) + (Number(i.quantidade) || 0); }); return Object.keys(m).map((k) => ({ produto_id: k, quantidade: m[k] })); }
+function derivados(fs) {
+  const prods = produtos(), cj = cfgJogo();
+  const ret = fs.retirada, dev = fs.devolucao;
+  const datasOk = ret && dev && dev >= ret;
+  const dias = datasOk ? R.diasLocacao(ret, dev) : null;
+  const j = Math.max(0, Math.floor(Number(fs.jogos) || 0));
+  if (fs.baseAuto) {
+    const avulsos = prods.reduce((s, p) => s + (Number(p.valor_diaria) || 0) * (Math.max(0, Math.floor(Number(fs.qtd[p.id]) || 0))), 0);
+    fs.valorBase = numInput(avulsos + (cj.ok ? j * cj.preco : 0));
+    const el = $('#f-base'); if (el && document.activeElement !== el) el.value = fs.valorBase;
+  }
+  const base = parseNum(fs.valorBase) || 0;
+  const pct = dias ? R.percentualAcrescimo(dias) : 0;
+  const total = dias ? R.calcularValorTotal(base, dias) : base;
+  const set = (sel, t) => { const e = $(sel); if (e) e.textContent = t; };
+  set('#f-dias', dias ? dias + ' diária' + (dias > 1 ? 's' : '') : '—');
+  set('#f-pct', pct + '%');
+  set('#f-total', money(total));
+  set('#f-dataerro', ret && dev && dev < ret ? 'A devolução não pode ser antes da retirada.' : '');
+  const dispo = datasOk ? R.disponibilidadeProdutos(prods, locacoes(), ret, dev, hojeISO(), fs.id || undefined) : [];
+  const uso = {}; // quanto o próprio pedido já usa de cada produto
+  expandirItens(fs).forEach((i) => { uso[i.produto_id] = (uso[i.produto_id] || 0) + i.quantidade; });
+  const marcar = (chave, n, texto, falta) => {
+    const e = $('#h-' + chave); if (e) { e.textContent = texto; e.className = 'hint' + (falta ? ' falta' : ''); }
+    const r = $('#row-' + chave); if (r) r.classList.toggle('on', n > 0);
+  };
+  const qtdDe = (pid) => Math.max(0, Math.floor(Number(fs.qtd[pid]) || 0));
+  if (cj.ok) {
+    let txt = '', falta = false;
+    if (datasOk) {
+      const dm = dispo.find((x) => x.id === cj.mesa.id), dc = dispo.find((x) => x.id === cj.cadeira.id);
+      const livres = Math.max(0, R.jogosCompletos((dm ? dm.disponivel : 0) - qtdDe(cj.mesa.id), (dc ? dc.disponivel : 0) - qtdDe(cj.cadeira.id)));
+      falta = j > livres;
+      txt = livres + ' livre' + (livres === 1 ? '' : 's') + ' nessas datas' + (falta ? ' — você pediu mais do que tem' : '');
+    }
+    marcar('jogos', j, txt, falta);
+  }
+  prods.forEach((p) => {
+    const n = qtdDe(p.id);
+    if (!datasOk) return marcar(p.id, n, '', false);
+    const d = dispo.find((x) => x.id === p.id);
+    const disp = Math.max(0, (d ? d.disponivel : 0) - ((uso[p.id] || 0) - n));
+    const falta = n > disp;
+    marcar(p.id, n, disp + ' livre' + (disp === 1 ? '' : 's') + ' nessas datas' + (falta ? ' — você pediu mais do que tem' : ''), falta);
+  });
+  const partes = [];
+  if (cj.ok && j) partes.push(nJogos(j));
+  prods.forEach((p) => { const n = qtdDe(p.id); if (n) partes.push(n + 'x ' + p.nome); });
+  set('#f-resumo', partes.length ? partes.join(' · ') : 'Nada escolhido ainda');
+  if (!datasOk) set('#f-dispaviso', 'Escolha a data de devolução para ver quanto está livre.'); else set('#f-dispaviso', '');
+  const ml = $('#f-maps');
+  if (ml) { const end = fs.endereco.trim(); ml.hidden = !end; if (end) ml.href = mapsUrl(end); }
+}
+VIEWS.locacaoForm = function (p) {
+  const titulo = p.id ? 'Editar locação' : 'Nova locação';
+  if (!S.produtos.length) return { titulo: titulo, html: vazioBox('Cadastre pelo menos um item no Estoque antes de criar uma locação.', 'tableFurniture', btn('Cadastrar item', 'novoProduto', { icon: 'plus' })) };
+  if (!p.fs) p.fs = initLocForm(p.id);
+  if (!p.fs) return naoEncontrado(titulo);
+  const fs = p.fs;
+  const cj = cfgJogo();
+  const pagoAtual = p.id ? pagoDe(p.id) : 0;
+  let h = '<form id="form" novalidate>' +
+    '<label class="field"><span>Cliente</span><input class="input" data-f="clienteNome" list="lista-clientes" autocomplete="off" placeholder="Nome do cliente" value="' + esc(fs.clienteNome) + '"></label>' +
+    '<datalist id="lista-clientes">' + clientes().map((c) => '<option value="' + esc(c.nome) + '"></option>').join('') + '</datalist>' +
+    '<label class="field"><span>Telefone</span><input class="input" data-f="telefone" type="tel" inputmode="tel" placeholder="(opcional)" value="' + esc(fs.telefone) + '"></label>' +
+    '<label class="field"><span>Endereço do evento</span><input class="input" data-f="endereco" placeholder="Rua, número, bairro, cidade" value="' + esc(fs.endereco) + '"></label>' +
+    '<a class="link" id="f-maps" target="_blank" rel="noopener" href="#" hidden style="margin:-8px 0 14px">' + ic('mapMarkerOutline', 18) + 'Ver no Google Maps</a>' +
+    '<div class="two"><label class="field"><span>Retirada</span><input class="input" type="date" data-f="retirada" value="' + esc(fs.retirada) + '"></label>' +
+    '<label class="field"><span>Devolução prevista</span><input class="input" type="date" data-f="devolucao" value="' + esc(fs.devolucao) + '"></label></div>' +
+    '<p class="erro" id="f-dataerro" role="alert"></p>' +
+    '<div class="field"><span class="flabel">O que vai ser alugado</span><p class="hint" id="f-dispaviso" style="margin:-2px 0 8px"></p>' +
+    '<div class="sheet">' + escolhaHtml(fs) + '<div class="pick-total"><span class="muted">Escolhido</span><span id="f-resumo">Nada escolhido ainda</span></div></div></div>' +
+    '<div class="sheet calc"><div class="srow"><span class="muted">Período</span><span class="mono" id="f-dias">—</span></div>' +
+    '<div class="srow"><span class="muted">Acréscimo</span><span class="mono" id="f-pct">0%</span></div>' +
+    '<div class="srow"><strong>Valor total</strong><span class="mono" style="font-size:20px" id="f-total">R$ 0,00</span></div></div>' +
+    '<label class="field"><span>Valor base (R$), antes do acréscimo por período</span><input class="input mono" id="f-base" data-f="valorBase" inputmode="decimal" value="' + esc(fs.valorBase) + '">' +
+    '<div class="help">Sugerido pela soma dos jogos e itens. Você pode ajustar.</div></label>' +
+    (p.id
+      ? '<div class="field"><span class="flabel">Valor pago até agora</span><div class="mono" style="font-size:16px">' + money(pagoAtual) + '</div><div class="help">Para registrar um novo pagamento, use o botão na tela da locação.</div></div>'
+      : '<label class="field"><span>Sinal pago agora (R$)</span><input class="input mono" data-f="sinal" inputmode="decimal" placeholder="0,00" value="' + esc(fs.sinal) + '"></label>') +
+    '<label class="field"><span>Observações</span><textarea class="input" data-f="obs" placeholder="Detalhes da montagem, ponto de referência…">' + esc(fs.obs) + '</textarea></label>' +
+    '<p class="erro" id="f-erro" role="alert"></p>' +
+    btn(p.id ? 'Salvar alterações' : 'Salvar locação', 'salvarLoc', { cls: 'btn-primary btn-block' }) + '</form>';
+  return { titulo: titulo, html: h, mount: () => derivados(fs) };
+};
+
+async function salvarLocacao(forcar) {
+  const p = atual().params, fs = p.fs;
+  const erro = (m) => { const e = $('#f-erro'); if (e) e.textContent = m; };
+  const nome = fs.clienteNome.trim();
+  if (!nome) return erro('Informe o nome do cliente.');
+  const itensFinal = expandirItens(fs);
+  if (!itensFinal.length) return erro('Digite a quantidade de pelo menos um item em “O que vai ser alugado”.');
+  if (!fs.retirada) return erro('Informe a data de retirada.');
+  if (!fs.devolucao) return erro('Informe a data de devolução prevista.');
+  if (fs.devolucao < fs.retirada) return erro('A devolução não pode ser antes da retirada.');
+  erro('');
+  const prods = produtos();
+  if (!forcar) {
+    const pedido = somaPorProduto(itensFinal);
+    const dispo = R.disponibilidadeProdutos(prods, locacoes(), fs.retirada, fs.devolucao, hojeISO(), fs.id || undefined);
+    const problemas = R.validarEstoqueSuficiente(pedido, dispo);
+    if (problemas.length) {
+      return dialogo({
+        titulo: 'Estoque insuficiente',
+        texto: 'Você não tem estoque suficiente para essas datas:\n\n' + problemas.map((x) => '• ' + x.produto_nome + ': pedido ' + x.pedido + ', disponível ' + x.disponivel).join('\n') + '\n\nDeseja confirmar mesmo assim?',
+        botoes: [{ label: 'Revisar' }, { label: 'Confirmar mesmo assim', cls: 'btn-danger', acao: () => salvarLocacao(true) }],
+      });
+    }
+  }
+  const dias = R.diasLocacao(fs.retirada, fs.devolucao);
+  const base = parseNum(fs.valorBase) || 0;
+  try {
+    // cliente: reaproveita pelo nome (sem diferenciar maiúsculas) ou cria um novo
+    const tel = fs.telefone.trim(), end = fs.endereco.trim();
+    let cli = S.clientes.find((c) => norm(c.nome) === norm(nome));
+    if (cli) {
+      const novo = Object.assign({}, cli);
+      let mudou = false;
+      if (tel && tel !== (cli.telefone || '')) { novo.telefone = tel; mudou = true; }
+      if (end && end !== (cli.endereco || '')) { novo.endereco = end; mudou = true; }
+      if (mudou) cli = await put('clientes', novo);
+    } else {
+      cli = await put('clientes', { nome: nome, telefone: tel, endereco: end, observacoes: '', criado_em: new Date().toISOString() });
+    }
+    const antigo = fs.id ? S.locacoes.find((x) => x.id === fs.id) : null;
+    const loc = Object.assign({}, antigo || {}, {
+      id: fs.id || uid(), cliente_id: cli.id, cliente_nome: nome, cliente_telefone: tel, endereco: end,
+      itens: itensFinal,
+      data_retirada: fs.retirada, data_devolucao_prevista: fs.devolucao, data_devolucao_real: antigo ? antigo.data_devolucao_real || null : null,
+      valor_base: base, dias: dias, percentual_acrescimo: R.percentualAcrescimo(dias), valor_total: R.calcularValorTotal(base, dias),
+      observacoes: fs.obs.trim(), criado_em: antigo ? antigo.criado_em : new Date().toISOString(),
+    });
+    await put('locacoes', loc);
+    const sinal = parseNum(fs.sinal) || 0;
+    if (!fs.id && sinal > 0) await put('pagamentos', { locacao_id: loc.id, valor: sinal, data: hojeISO(), observacao: 'Sinal na criação da locação', criado_em: new Date().toISOString() });
+    voltar(); toast(fs.id ? 'Alterações salvas' : 'Locação salva');
+  } catch (e) { /* aviso já mostrado */ }
+}
+
+VIEWS.pagamentoForm = function (p) {
+  const l = locacoes().find((x) => x.id === p.id);
+  if (!l) return naoEncontrado('Registrar pagamento');
+  const pend = pendenteDe(l);
+  if (!p.fs) p.fs = { valor: pend > 0 ? numInput(pend) : '', data: hojeISO(), obs: '' };
+  const fs = p.fs;
+  const h = '<div class="sheet" style="padding:14px;margin-bottom:20px"><div class="title">' + esc(l.cliente_nome) + '</div>' +
+    '<div class="row-between" style="margin-top:8px"><span class="sub">Total</span><span class="mono">' + money(l.valor_total) + '</span></div>' +
+    '<div class="row-between" style="margin-top:6px"><span class="sub">Falta pagar</span><span class="mono c-danger">' + money(pend) + '</span></div></div>' +
+    '<form id="form" novalidate><label class="field"><span>Valor recebido (R$)</span><input class="input mono" data-f="valor" inputmode="decimal" value="' + esc(fs.valor) + '"></label>' +
+    '<label class="field"><span>Data</span><input class="input" type="date" data-f="data" value="' + esc(fs.data) + '"></label>' +
+    '<label class="field"><span>Observação</span><input class="input" data-f="obs" placeholder="Ex.: Pix, dinheiro…" value="' + esc(fs.obs) + '"></label>' +
+    '<p class="erro" id="f-erro" role="alert"></p>' + btn('Registrar pagamento', 'salvarPag', { cls: 'btn-primary btn-block', icon: 'cashPlus' }) + '</form>';
+  return { titulo: 'Registrar pagamento', html: h };
+};
+
+VIEWS.estoque = function () {
+  const hoje = hojeISO();
+  const disp = R.disponibilidadeProdutos(produtos(), locacoes(), hoje, hoje, hoje);
+  const resumo = R.resumoEstoque(disp);
+  const TL = { mesa: 'Mesa', cadeira: 'Cadeira', outro: 'Outro item' };
+  const TI = { mesa: 'tableFurniture', cadeira: 'seatOutline', outro: 'packageVariantClosed' };
+  let h = '<div class="head"><h1 class="page">Estoque</h1>' + btn('Novo item', 'novoProduto', { sm: true, icon: 'plus' }) + '</div>';
+  if (!disp.length) {
+    return { html: h + vazioBox('Nenhum item cadastrado. Cadastre as mesas, cadeiras e outros itens que você aluga.', 'tableFurniture', btn('Cadastrar primeiro item', 'novoProduto', { icon: 'plus' })) };
+  }
+  const cj = cfgJogo();
+  h += '<div class="sheet" style="margin-bottom:20px"><div class="srow" style="align-items:flex-start"><div class="tipo-ico">' + ic('tableFurniture', 22) + '</div><div class="grow">' +
+    '<div class="row-between" style="align-items:baseline"><div class="title">Jogo completo</div><span class="mono" style="font-size:15px">' + money(cj.preco) + '<span class="muted" style="font-family:var(--fText);font-weight:400;font-size:13px">/dia</span></span></div>' +
+    '<div class="sub">1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras' + (cj.ok ? ' · ' + esc(cj.mesa.nome) + ' e ' + esc(cj.cadeira.nome) : '') + '</div>' +
+    (cj.ok
+      ? '<div class="row-between" style="margin-top:8px"><span class="muted" style="font-size:13.5px"><span class="mono" style="color:var(--ink);font-size:14.5px">' + resumo.jogosCompletos + '</span> jogos livres hoje</span>' + btn('Editar', 'editJogo', { cls: 'btn-ghost', sm: true, icon: 'pencilOutline' }) + '</div>'
+      : '<div class="hint" style="margin-top:8px">Cadastre pelo menos uma mesa e uma cadeira para usar jogos completos.</div>') +
+    '</div></div></div>';
+  h += '<h2 class="sec">Itens do estoque</h2>';
+  h += '<div class="sheet">' + disp.map((p) => {
+    const total = Number(p.quantidade_total) || 0, uso = Math.max(0, total - p.disponivel);
+    return '<div class="srow" style="align-items:flex-start"><div class="tipo-ico">' + ic(TI[p.tipo] || TI.outro, 22) + '</div><div class="grow">' +
+      '<div class="title">' + esc(p.nome) + '</div><div class="sub">' + (TL[p.tipo] || 'Item') + ' · <span class="mono">' + money(p.valor_diaria) + '</span> por diária</div>' +
+      '<div class="mini-track">' + (p.disponivel > 0 ? '<i style="flex:' + p.disponivel + ';background:var(--primary)"></i>' : '') + (uso > 0 ? '<i style="flex:' + uso + ';background:var(--line)"></i>' : '') + '</div>' +
+      '<div class="row-between" style="margin-top:6px"><span class="muted" style="font-size:13.5px"><span class="mono" style="color:var(--ink);font-size:14.5px">' + p.disponivel + '</span> livres de <span class="mono">' + total + '</span></span>' +
+      btn('Editar', 'editProduto', { cls: 'btn-ghost', sm: true, icon: 'pencilOutline', id: p.id }) + '</div>' +
+      (p.observacoes ? '<div class="sub">' + esc(p.observacoes) + '</div>' : '') + '</div></div>';
+  }).join('') + '</div>';
+  return { html: h };
+};
+
+VIEWS.produtoForm = function (p) {
+  const titulo = p.id ? 'Editar item' : 'Novo item';
+  if (!p.fs) {
+    if (p.id) {
+      const x = S.produtos.find((y) => y.id === p.id); if (!x) return naoEncontrado(titulo);
+      p.fs = { nome: x.nome, tipo: x.tipo, quantidade: String(x.quantidade_total), valor: numInput(x.valor_diaria), obs: x.observacoes || '' };
+    } else p.fs = { nome: '', tipo: 'mesa', quantidade: '', valor: '', obs: '' };
+  }
+  const fs = p.fs;
+  const TIPOS = [['mesa', 'Mesa', 'tableFurniture'], ['cadeira', 'Cadeira', 'seatOutline'], ['outro', 'Outro', 'packageVariantClosed']];
+  const h = '<form id="form" novalidate><label class="field"><span>Nome do item</span><input class="input" data-f="nome" placeholder="Ex.: Mesa retangular, Cadeira plástica" value="' + esc(fs.nome) + '"></label>' +
+    '<div class="field"><span class="flabel">Tipo</span><div class="two" role="group" aria-label="Tipo">' + TIPOS.map((t) => '<button class="chip" style="justify-content:center;min-height:48px" data-act="tipo" data-v="' + t[0] + '" aria-pressed="' + (fs.tipo === t[0]) + '">' + ic(t[2], 18) + t[1] + '</button>').join('') + '</div>' +
+    (fs.tipo !== 'outro' ? '<div class="help">Itens do tipo ' + (fs.tipo === 'mesa' ? 'mesa' : 'cadeira') + ' entram sozinhos no cálculo de jogos completos.</div>' : '') + '</div>' +
+    '<div class="two"><label class="field"><span>Quantidade total</span><input class="input mono" data-f="quantidade" inputmode="numeric" placeholder="0" value="' + esc(fs.quantidade) + '"></label>' +
+    '<label class="field"><span>Valor por diária (R$)</span><input class="input mono" data-f="valor" inputmode="decimal" placeholder="0,00" value="' + esc(fs.valor) + '"></label></div>' +
+    '<label class="field"><span>Observações</span><textarea class="input" data-f="obs" placeholder="Cor, material, estado de conservação…">' + esc(fs.obs) + '</textarea></label>' +
+    '<p class="erro" id="f-erro" role="alert"></p><div class="stack">' + btn('Salvar item', 'salvarProduto', { cls: 'btn-primary btn-block' }) +
+    (p.id ? btn('Excluir item', 'excluirProduto', { cls: 'btn-danger btn-block', icon: 'trashCanOutline' }) : '') + '</div></form>';
+  return { titulo: titulo, html: h };
+};
+
+VIEWS.jogoForm = function (p) {
+  const cj = cfgJogo();
+  if (!cj.ok) return { titulo: 'Jogo completo', html: vazioBox('Cadastre pelo menos uma mesa e uma cadeira no Estoque.', 'tableFurniture', btn('Voltar', 'voltar', { cls: 'btn-outline', sm: true })) };
+  if (!p.fs) p.fs = { preco: numInput(cj.preco), mesa_id: cj.mesa.id, cadeira_id: cj.cadeira.id };
+  const fs = p.fs;
+  const mesas = produtos().filter((x) => x.tipo === 'mesa'), cads = produtos().filter((x) => x.tipo === 'cadeira');
+  const sel = (campo, lista, rot) => lista.length > 1
+    ? '<label class="field"><span>' + rot + '</span><select class="input" data-f="' + campo + '">' + lista.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === fs[campo] ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label>'
+    : '';
+  const h = '<form id="form" novalidate><label class="field"><span>Preço do jogo por diária (R$)</span><input class="input mono" data-f="preco" inputmode="decimal" value="' + esc(fs.preco) + '">' +
+    '<div class="help">Esse valor entra no total quando você coloca jogos completos numa locação. O acréscimo por período continua valendo.</div></label>' +
+    sel('mesa_id', mesas, 'Mesa usada no jogo') + sel('cadeira_id', cads, 'Cadeira usada no jogo') +
+    '<p class="erro" id="f-erro" role="alert"></p>' + btn('Salvar jogo completo', 'salvarJogo', { cls: 'btn-primary btn-block' }) + '</form>';
+  return { titulo: 'Jogo completo', html: h };
+};
+
+VIEWS.clientes = function () {
+  const locs = locacoes();
+  let h = '<div class="head"><h1 class="page">Clientes</h1>' + btn('Novo', 'novoCliente', { sm: true, icon: 'plus' }) + '</div>';
+  const cs = clientes();
+  if (!cs.length) return { html: h + vazioBox('Nenhum cliente ainda. Eles são cadastrados sozinhos quando você registra uma locação, ou você pode cadastrar agora.', 'accountGroupOutline', btn('Cadastrar cliente', 'novoCliente', { icon: 'plus' })) };
+  h += '<div class="sheet">' + cs.map((c) => {
+    const lc = locs.filter((l) => norm(l.cliente_nome) === norm(c.nome));
+    const pend = lc.reduce((s, l) => s + pendenteDe(l), 0);
+    return '<button class="srow" data-act="abrirCliente" data-id="' + esc(c.id) + '"><div class="grow"><div class="title ellipsis">' + esc(c.nome) + '</div><div class="sub ellipsis">' + (c.telefone ? esc(c.telefone) + ' · ' : '') + lc.length + ' locaç' + (lc.length === 1 ? 'ão' : 'ões') + '</div></div>' +
+      (pend > 0 ? '<div style="text-align:right"><div class="mono c-danger" style="font-size:14.5px">' + money(pend) + '</div><div class="c-danger" style="font-size:12.5px">em aberto</div></div>' : '') +
+      '<span class="muted">' + ic('chevronRight', 22) + '</span></button>';
+  }).join('') + '</div>';
+  return { html: h };
+};
+
+VIEWS.cliente = function (p) {
+  const c = S.clientes.find((x) => x.id === p.id);
+  if (!c) return naoEncontrado('Cliente');
+  const hoje = hojeISO();
+  const lc = locacoes().filter((l) => norm(l.cliente_nome) === norm(c.nome));
+  let h = '<h1 class="page">' + esc(c.nome) + '</h1>' +
+    (c.telefone ? '<div class="muted" style="display:flex;align-items:center;gap:6px;margin-top:6px">' + ic('phoneOutline', 18) + '<span class="mono" style="font-size:14.5px">' + esc(c.telefone) + '</span></div>' : '');
+  if (c.endereco) h += '<div style="margin-top:14px">' + enderecoLink(c.endereco) + '</div>';
+  if (c.observacoes) h += '<div class="card" style="margin-top:14px;white-space:pre-line">' + esc(c.observacoes) + '</div>';
+  h += '<section style="margin:22px 0 8px"><h2 class="sec">Histórico de locações</h2>' + (lc.length ? lc.map((l) => ficha(l, hoje)).join('') : vazioBox('Este cliente ainda não tem locações.', 'calendarMonthOutline')) + '</section>';
+  h += btn('Editar cliente', 'editCliente', { cls: 'btn-outline btn-block', icon: 'pencilOutline', id: c.id });
+  return { titulo: 'Cliente', html: h };
+};
+
+VIEWS.clienteForm = function (p) {
+  const titulo = p.id ? 'Editar cliente' : 'Novo cliente';
+  if (!p.fs) {
+    if (p.id) { const c = S.clientes.find((x) => x.id === p.id); if (!c) return naoEncontrado(titulo); p.fs = { nome: c.nome, telefone: c.telefone || '', endereco: c.endereco || '', obs: c.observacoes || '' }; }
+    else p.fs = { nome: '', telefone: '', endereco: '', obs: '' };
+  }
+  const fs = p.fs;
+  const h = '<form id="form" novalidate><label class="field"><span>Nome</span><input class="input" data-f="nome" value="' + esc(fs.nome) + '"></label>' +
+    '<label class="field"><span>Telefone</span><input class="input" type="tel" inputmode="tel" data-f="telefone" value="' + esc(fs.telefone) + '"></label>' +
+    '<label class="field"><span>Endereço</span><input class="input" data-f="endereco" placeholder="Endereço padrão (pode ajustar em cada locação)" value="' + esc(fs.endereco) + '"></label>' +
+    '<label class="field"><span>Observações</span><textarea class="input" data-f="obs">' + esc(fs.obs) + '</textarea></label>' +
+    '<p class="erro" id="f-erro" role="alert"></p><div class="stack">' + btn('Salvar cliente', 'salvarCliente', { cls: 'btn-primary btn-block' }) +
+    (p.id ? btn('Excluir cliente', 'excluirCliente', { cls: 'btn-danger btn-block', icon: 'trashCanOutline' }) : '') + '</div></form>';
+  return { titulo: titulo, html: h };
+};
+
+VIEWS.financeiro = function () {
+  const pag = S.pagamentos.filter((p) => String(p.data).slice(0, 7) === mesRef);
+  const desp = S.despesas.filter((d) => String(d.data).slice(0, 7) === mesRef).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  const recebido = pag.reduce((s, p) => s + (Number(p.valor) || 0), 0);
+  const gastos = desp.reduce((s, d) => s + (Number(d.valor) || 0), 0);
+  const resultado = recebido - gastos;
+  const aReceber = locacoes().reduce((s, l) => s + pendenteDe(l), 0);
+  const max = Math.max(1, recebido, gastos);
+  const barra = (lbl, v, cor) => '<div><div class="row-between" style="align-items:baseline;margin-bottom:6px"><span class="muted" style="font-weight:500;font-size:14px">' + lbl + '</span><span class="mono" style="font-size:16px">' + money(v) + '</span></div><div class="bar-track"><i style="width:' + (v / max * 100) + '%;background:' + cor + '"></i></div></div>';
+  let h = '<div class="head"><h1 class="page">Financeiro</h1>' + btn('Despesa', 'novaDespesa', { sm: true, icon: 'plus' }) + '</div>';
+  h += '<div class="monthnav"><button class="iconbtn" data-act="mesAnt" aria-label="Mês anterior">' + ic('chevronLeft', 24) + '</button><strong>' + mesLabel(mesRef) + (mesRef === mesRefAtual() ? ' (atual)' : '') + '</strong><button class="iconbtn" data-act="mesProx" aria-label="Próximo mês">' + ic('chevronRight', 24) + '</button></div>';
+  h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês</div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(resultado) + '</div>' +
+    '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Despesas', gastos, 'var(--danger)') + '</div></div>';
+  h += '<div class="sheet" style="margin-bottom:28px"><div class="srow" style="justify-content:space-between"><div class="grow"><div style="font-weight:600">A receber de clientes</div><div class="sub">Soma de todas as locações, não só deste mês</div></div><span class="mono" style="font-size:17px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '</span></div></div>';
+  h += '<section class="section"><h2 class="sec">Despesas do mês</h2>' + (desp.length
+    ? '<div class="sheet">' + desp.map((d) => '<div class="srow" style="justify-content:space-between"><div class="grow"><div class="title">' + esc(d.categoria || 'Despesa') + '</div>' + (d.descricao ? '<div class="sub">' + esc(d.descricao) + '</div>' : '') + '<div class="sub mono" style="font-size:12.5px">' + fmtBR(d.data) + '</div></div><span class="mono c-danger" style="font-size:15.5px">' + money(d.valor) + '</span></div>').join('') + '</div>'
+    : vazioBox('Nenhuma despesa lançada neste mês.', 'receiptTextOutline', btn('Lançar despesa', 'novaDespesa', { cls: 'btn-outline', sm: true, icon: 'plus' }))) + '</section>';
+  return { html: h };
+};
+
+VIEWS.despesaForm = function (p) {
+  if (!p.fs) p.fs = { categoria: '', valor: '', data: hojeISO(), descricao: '' };
+  const fs = p.fs;
+  // sugestões: tudo que você já usou, do mais usado para o menos usado
+  const cont = {};
+  S.despesas.forEach((d) => { const c = String(d.categoria || '').trim(); if (c) { const k = norm(c); cont[k] = cont[k] || { nome: c, n: 0 }; cont[k].n++; } });
+  const usadas = Object.values(cont).sort((a, b) => b.n - a.n).slice(0, 8);
+  const h = '<form id="form" novalidate><label class="field"><span>No que gastou</span><input class="input" data-f="categoria" list="lista-gastos" autocomplete="off" placeholder="Ex.: Gasolina, Equipamento" value="' + esc(fs.categoria) + '"></label>' +
+    '<datalist id="lista-gastos">' + usadas.map((u) => '<option value="' + esc(u.nome) + '"></option>').join('') + '</datalist>' +
+    (usadas.length ? '<div class="chips-wrap" style="margin:-4px 0 16px" role="group" aria-label="Usados antes">' + usadas.map((u) => '<button class="chip" data-act="usarGasto" data-v="' + esc(u.nome) + '" aria-pressed="' + (norm(fs.categoria) === norm(u.nome)) + '">' + esc(u.nome) + '</button>').join('') + '</div>' : '') +
+    '<div class="two"><label class="field"><span>Valor (R$)</span><input class="input mono" data-f="valor" inputmode="decimal" placeholder="0,00" value="' + esc(fs.valor) + '"></label>' +
+    '<label class="field"><span>Data</span><input class="input" type="date" data-f="data" value="' + esc(fs.data) + '"></label></div>' +
+    '<label class="field"><span>Detalhes</span><input class="input" data-f="descricao" placeholder="(opcional)" value="' + esc(fs.descricao) + '"></label>' +
+    '<p class="erro" id="f-erro" role="alert"></p>' + btn('Salvar despesa', 'salvarDespesa', { cls: 'btn-primary btn-block' }) + '</form>';
+  return { titulo: 'Nova despesa', html: h };
+};
+
+/* ================= Ações ================= */
+function fsAtual() { return atual().params.fs; }
+function mudarQtd(chave, delta) {
+  const fs = fsAtual(); if (!fs) return;
+  const atualN = Math.max(0, Math.floor(Number(chave === 'jogos' ? fs.jogos : fs.qtd[chave]) || 0));
+  const n = Math.max(0, atualN + delta);
+  const v = n ? String(n) : '';
+  if (chave === 'jogos') fs.jogos = v; else fs.qtd[chave] = v;
+  const el = document.querySelector('[data-q="' + chave + '"]'); if (el) el.value = v;
+  derivados(fs);
+}
+function erroForm(m) { const e = $('#f-erro'); if (e) e.textContent = m; }
+async function tentar(fn) { try { await fn(); } catch (e) { /* aviso já mostrado */ } }
+
+const ACT = {
+  tab: (d) => setTab(d.tab),
+  voltar: () => voltar(),
+  verAtrasadas: () => { filtroLoc = 'atrasada'; setTab('locacoes'); },
+  filtro: (d) => { filtroLoc = d.f; render(); },
+  abrirLoc: (d) => ir('locacao', { id: d.id }),
+  novaLoc: () => ir('locacaoForm', {}),
+  editLoc: (d) => ir('locacaoForm', { id: d.id }),
+  pagar: (d) => ir('pagamentoForm', { id: d.id }),
+  novoProduto: () => ir('produtoForm', {}),
+  editProduto: (d) => ir('produtoForm', { id: d.id }),
+  novoCliente: () => ir('clienteForm', {}),
+  abrirCliente: (d) => ir('cliente', { id: d.id }),
+  editCliente: (d) => ir('clienteForm', { id: d.id }),
+  novaDespesa: () => ir('despesaForm', {}),
+  mesAnt: () => { mesRef = mesAdj(mesRef, -1); render(); },
+  mesProx: () => { mesRef = mesAdj(mesRef, 1); render(); },
+  entrarDemo: () => { demo = dadosExemplo(); S = demo; setTab('inicio'); toast('Dados de exemplo carregados. Nada é salvo.'); },
+  sairDemo: () => { demo = null; S = real; setTab('inicio'); },
+
+  devolver: (d) => dialogo({ titulo: 'Marcar como devolvida', texto: 'Isso libera os itens no estoque a partir de hoje.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
+    const l = S.locacoes.find((x) => x.id === d.id); await put('locacoes', Object.assign({}, l, { data_devolucao_real: hojeISO() })); render(); toast('Locação marcada como devolvida'); }) }] }),
+  reabrir: (d) => dialogo({ titulo: 'Reabrir locação', texto: 'Isso volta a considerar os itens como comprometidos.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
+    const l = S.locacoes.find((x) => x.id === d.id); await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); toast('Locação reaberta'); }) }] }),
+  excluirLoc: (d) => dialogo({ titulo: 'Excluir locação', texto: 'Os pagamentos desta locação também serão apagados. Essa ação não pode ser desfeita.', botoes: [{ label: 'Cancelar' }, { label: 'Excluir', cls: 'btn-danger', acao: () => tentar(async () => {
+    const pags = S.pagamentos.filter((x) => x.locacao_id === d.id);
+    for (const pg of pags) await del('pagamentos', pg.id);
+    await del('locacoes', d.id); voltar(); toast('Locação excluída'); }) }] }),
+
+  mais: (d) => mudarQtd(d.k, 1),
+  menos: (d) => mudarQtd(d.k, -1),
+  salvarLoc: () => salvarLocacao(false),
+  editJogo: () => ir('jogoForm', {}),
+  salvarJogo: () => tentar(async () => {
+    const fs = fsAtual(); const v = parseNum(fs.preco);
+    if (!(v >= 0) || String(fs.preco).trim() === '') return erroForm('Informe o preço do jogo.');
+    await put('config', { id: 'jogo', preco_jogo: v, mesa_id: fs.mesa_id, cadeira_id: fs.cadeira_id });
+    voltar(); toast('Jogo completo salvo');
+  }),
+
+  salvarPag: () => tentar(async () => {
+    const p = atual().params, fs = p.fs; const v = parseNum(fs.valor);
+    if (!(v > 0)) return erroForm('Informe um valor maior que zero.');
+    if (!fs.data) return erroForm('Informe a data do pagamento.');
+    await put('pagamentos', { locacao_id: p.id, valor: v, data: fs.data, observacao: fs.obs.trim(), criado_em: new Date().toISOString() });
+    voltar(); toast('Pagamento registrado');
+  }),
+
+  tipo: (d) => { fsAtual().tipo = d.v; render(); },
+  salvarProduto: () => tentar(async () => {
+    const p = atual().params, fs = p.fs; const nome = fs.nome.trim(); const q = Number(fs.quantidade);
+    if (!nome) return erroForm('Informe o nome do item.');
+    if (!(q >= 1) || !Number.isInteger(q)) return erroForm('Informe uma quantidade total maior que zero.');
+    const antigo = p.id ? S.produtos.find((x) => x.id === p.id) : null;
+    await put('produtos', Object.assign({}, antigo || { criado_em: new Date().toISOString() }, { id: p.id || undefined, nome: nome, tipo: fs.tipo, quantidade_total: q, valor_diaria: parseNum(fs.valor) || 0, observacoes: fs.obs.trim() }));
+    voltar(); toast('Item salvo');
+  }),
+  excluirProduto: () => { const p = atual().params; dialogo({ titulo: 'Excluir item', texto: 'Isso não afeta locações já feitas com este item. Deseja continuar?', botoes: [{ label: 'Cancelar' }, { label: 'Excluir', cls: 'btn-danger', acao: () => tentar(async () => { await del('produtos', p.id); voltar(); toast('Item excluído'); }) }] }); },
+
+  salvarCliente: () => tentar(async () => {
+    const p = atual().params, fs = p.fs; const nome = fs.nome.trim();
+    if (!nome) return erroForm('Informe o nome do cliente.');
+    const antigo = p.id ? S.clientes.find((x) => x.id === p.id) : null;
+    await put('clientes', Object.assign({}, antigo || { criado_em: new Date().toISOString() }, { id: p.id || undefined, nome: nome, telefone: fs.telefone.trim(), endereco: fs.endereco.trim(), observacoes: fs.obs.trim() }));
+    voltar(); toast('Cliente salvo');
+  }),
+  excluirCliente: () => { const p = atual().params; dialogo({ titulo: 'Excluir cliente', texto: 'Isso não apaga as locações já feitas para ele.', botoes: [{ label: 'Cancelar' }, { label: 'Excluir', cls: 'btn-danger', acao: () => tentar(async () => {
+    await del('clientes', p.id); pilha = pilha.filter((x) => !(x.view === 'cliente' && x.params.id === p.id)); voltar(); toast('Cliente excluído'); }) }] }); },
+
+  usarGasto: (d) => { fsAtual().categoria = d.v; render(); },
+  salvarDespesa: () => tentar(async () => {
+    const fs = fsAtual(); const v = parseNum(fs.valor); const cat = fs.categoria.trim();
+    if (!cat) return erroForm('Escreva no que você gastou.');
+    if (!(v > 0)) return erroForm('Informe um valor maior que zero.');
+    if (!fs.data) return erroForm('Informe a data da despesa.');
+    const igual = S.despesas.find((d) => norm(d.categoria) === norm(cat));
+    await put('despesas', { categoria: igual ? igual.categoria : cat, valor: v, data: fs.data, descricao: fs.descricao.trim(), criado_em: new Date().toISOString() });
+    if (String(fs.data).slice(0, 7) !== mesRef) mesRef = String(fs.data).slice(0, 7);
+    voltar(); toast('Despesa salva');
+  }),
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.closest('#dlg')) return;
+  const fn = ACT[el.dataset.act];
+  if (fn) { e.preventDefault(); fn(el.dataset, el); }
+});
+function aoDigitar(e) {
+  const el = e.target, a = atual(), fs = a.params && a.params.fs;
+  if (!fs) return;
+  if (el.dataset.f) { fs[el.dataset.f] = el.value; if (el.dataset.f === 'valorBase') fs.baseAuto = false; }
+  else if (el.dataset.q) { if (el.dataset.q === 'jogos') fs.jogos = el.value.replace(/\D/g, ''); else fs.qtd[el.dataset.q] = el.value.replace(/\D/g, ''); }
+  else return;
+  if (a.view === 'locacaoForm') {
+    if (e.type === 'change' && el.dataset.f === 'clienteNome') {
+      const c = S.clientes.find((x) => norm(x.nome) === norm(el.value));
+      if (c) {
+        if (!fs.telefone && c.telefone) { fs.telefone = c.telefone; const t = document.querySelector('[data-f="telefone"]'); if (t) t.value = c.telefone; }
+        if (!fs.endereco && c.endereco) { fs.endereco = c.endereco; const t = document.querySelector('[data-f="endereco"]'); if (t) t.value = c.endereco; }
+      }
+    }
+    derivados(fs);
+  }
+}
+document.addEventListener('input', aoDigitar);
+document.addEventListener('change', aoDigitar);
+document.addEventListener('submit', (e) => e.preventDefault());
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== tab) setTab(h, true); });
+
+/* ================= Diálogo e aviso ================= */
+let focoAntes = null;
+function dialogo(o) {
+  focoAntes = document.activeElement;
+  const root = $('#dlg');
+  root.innerHTML = '<div class="dlg-bg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h2 id="dlg-t">' + esc(o.titulo) + '</h2><p>' + esc(o.texto) + '</p><div class="dlg-btns">' +
+    o.botoes.map((b, i) => '<button class="btn btn-block ' + (b.cls || 'btn-outline') + '" data-dlg="' + i + '">' + esc(b.label) + '</button>').join('') + '</div></div></div>';
+  const fechar = () => { root.innerHTML = ''; document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
+  const tecla = (e) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', tecla);
+  root.querySelector('.dlg-bg').addEventListener('click', (e) => {
+    if (e.target.classList.contains('dlg-bg')) return fechar();
+    const b = e.target.closest('[data-dlg]'); if (!b) return;
+    const bt = o.botoes[Number(b.dataset.dlg)]; fechar(); if (bt.acao) bt.acao();
+  });
+  const bs = root.querySelectorAll('[data-dlg]'); if (bs.length) bs[bs.length - 1].focus();
+}
+let toastT = null;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.className = 'toast'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; t.textContent = ''; }, 3200); }
+
+/* ================= Dados de exemplo (só na memória) ================= */
+function dadosExemplo() {
+  const h = hojeISO(), d = (n) => addDias(h, n);
+  const it = (pid, nome, tipo, q) => ({ produto_id: pid, produto_nome: nome, produto_tipo: tipo, quantidade: q });
+  const M = 'Mesa plástica quadrada', C = 'Cadeira plástica branca';
+  const jm = (n) => Object.assign(it('p1', M, 'mesa', n), { do_jogo: true });
+  const jc = (n) => Object.assign(it('p2', C, 'cadeira', n * 4), { do_jogo: true });
+  return {
+    produtos: [
+      { id: 'p1', nome: M, tipo: 'mesa', quantidade_total: 12, valor_diaria: 10, observacoes: '' },
+      { id: 'p2', nome: C, tipo: 'cadeira', quantidade_total: 48, valor_diaria: 2.5, observacoes: '' },
+      { id: 'p3', nome: 'Toalha de mesa', tipo: 'outro', quantidade_total: 20, valor_diaria: 5, observacoes: 'Brancas e azuis' },
+    ],
+    clientes: [
+      { id: 'c1', nome: 'Maria Souza', telefone: '(68) 99912-3344', endereco: 'Rua Rio Grande do Sul, 120, Centro, Rio Branco', observacoes: '' },
+      { id: 'c2', nome: 'João Lima', telefone: '(68) 98877-1020', endereco: '', observacoes: '' },
+      { id: 'c3', nome: 'Ana Pereira', telefone: '(68) 99230-5566', endereco: '', observacoes: '' },
+      { id: 'c4', nome: 'Carlos Mendes', telefone: '', endereco: '', observacoes: '' },
+    ],
+    locacoes: [
+      { id: 'l1', cliente_id: 'c1', cliente_nome: 'Maria Souza', cliente_telefone: '(68) 99912-3344', endereco: 'Rua Rio Grande do Sul, 120, Centro, Rio Branco', data_retirada: d(-3), data_devolucao_prevista: d(-2), data_devolucao_real: null, valor_base: 80, dias: 1, percentual_acrescimo: 0, valor_total: 80, observacoes: 'Aniversário, montar no quintal', itens: [jm(4), jc(4)] },
+      { id: 'l2', cliente_id: 'c2', cliente_nome: 'João Lima', cliente_telefone: '(68) 98877-1020', endereco: '', data_retirada: d(-1), data_devolucao_prevista: d(0), data_devolucao_real: null, valor_base: 60, dias: 1, percentual_acrescimo: 0, valor_total: 60, observacoes: '', itens: [jm(3), jc(3)] },
+      { id: 'l3', cliente_id: 'c3', cliente_nome: 'Ana Pereira', cliente_telefone: '(68) 99230-5566', endereco: '', data_retirada: d(4), data_devolucao_prevista: d(6), data_devolucao_real: null, valor_base: 200, dias: 2, percentual_acrescimo: 10, valor_total: 220, observacoes: '', itens: [jm(5), jc(5), it('p3', 'Toalha de mesa', 'outro', 5)] },
+      { id: 'l4', cliente_id: 'c4', cliente_nome: 'Carlos Mendes', cliente_telefone: '', endereco: '', data_retirada: d(-10), data_devolucao_prevista: d(-8), data_devolucao_real: d(-8), valor_base: 100, dias: 2, percentual_acrescimo: 10, valor_total: 110, observacoes: '', itens: [it('p2', C, 'cadeira', 30)] },
+    ],
+    pagamentos: [
+      { id: 'g1', locacao_id: 'l1', valor: 30, data: d(-3), observacao: 'Sinal na criação da locação' },
+      { id: 'g2', locacao_id: 'l2', valor: 60, data: d(-1), observacao: 'Pix' },
+      { id: 'g3', locacao_id: 'l3', valor: 50, data: d(0), observacao: 'Sinal na criação da locação' },
+      { id: 'g4', locacao_id: 'l4', valor: 110, data: d(-8), observacao: 'Dinheiro' },
+    ],
+    config: [],
+    despesas: [
+      { id: 'd1', categoria: 'Gasolina', valor: 120, data: d(0), descricao: 'Entregas da semana' },
+      { id: 'd2', categoria: 'Equipamento', valor: 45, data: d(0), descricao: 'Troca de 3 pés de cadeira' },
+    ],
+  };
+}
+
+/* ================= Início ================= */
+function iniciarLocal() { modo = 'local'; carregarLocal(); render(true); }
+async function iniciar() {
+  const h = location.hash.slice(1); if (TABS.some((t) => t[0] === h)) tab = h;
+  let banco = null;
+  try { if (window.claude && typeof window.claude.use === 'function') banco = await window.claude.use('db'); } catch (e) { banco = null; }
+  if (!banco) return iniciarLocal();
+  db = banco; modo = 'carregando';
+  const timer = setTimeout(() => { semConexao = true; if (modo === 'carregando') { modo = 'nuvem'; render(true); } else renderBanner(); }, 10000);
+  COLS.forEach((col) => {
+    db.collection(col).onSnapshot((snap) => {
+      real[col] = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+      prontos.add(col);
+      if (!snap.metadata.fromCache && semConexao) { semConexao = false; renderBanner(); }
+      if (modo === 'carregando' && prontos.size === COLS.length) { clearTimeout(timer); modo = 'nuvem'; render(true); return; }
+      if (S === real) aoMudarDados();
+    }, (err) => {
+      clearTimeout(timer);
+      if (err && (err.code === 'not_granted' || err.code === 'capability_disabled' || err.code === 'capability_removed')) { db = null; return iniciarLocal(); }
+      semConexao = true; if (modo === 'carregando') { modo = 'nuvem'; render(true); } else renderBanner();
+    });
+  });
+}
+iniciar();
+})();

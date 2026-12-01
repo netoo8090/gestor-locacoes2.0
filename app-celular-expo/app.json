@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Gestor de Locações",
+    "slug": "gestor-locacoes",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.gestorlocacoes.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#2F4A3B"
+      }
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.gestorlocacoes.app"
+    },
+    "plugins": []
+  }
+}
