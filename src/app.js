@@ -155,7 +155,20 @@ function corrigirTipos() {
 }
 function jogosDe(itens) { const m = (itens || []).find((i) => i.do_jogo && i.produto_tipo === 'mesa'); return m ? Number(m.quantidade) || 0 : 0; }
 function avulsosDe(itens) { return (itens || []).filter((i) => !i.do_jogo); }
-function mapsUrl(end) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(end); }
+/** iPhone, iPad e Mac abrem direto o app Mapas; os outros aparelhos, o Google Maps. */
+const APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+const MAPAS = APPLE ? 'Mapas' : 'Google Maps';
+function mapsUrl(end) { return APPLE ? 'https://maps.apple.com/?q=' + encodeURIComponent(end) : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(end); }
+/** Telefone no formato brasileiro: (99) 99090-9090 ou (99) 9090-9090. Se não der para reconhecer, fica como foi digitado. */
+function fmtTel(t) {
+  const orig = String(t || '').trim();
+  let d = orig.replace(/\D/g, '');
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 12 && d.startsWith('0')) d = d.slice(1);
+  if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return orig;
+}
 /** Estoque livre num dia: desconta o que está com clientes nesse dia (inclui atrasadas). */
 function dispDia(prods, locs, dia, hoje) { return R.disponibilidadeProdutos(prods, locs, dia, dia, hoje); }
 function pendenteDe(l) { return Math.max(0, (Number(l.valor_total) || 0) - (Number(l.valor_pago) || 0)); }
@@ -197,6 +210,7 @@ function aoMudarDados() {
 function renderBanner() {
   let h = '';
   if (S === demo) h = '<div class="banner info">' + ic('flaskOutline') + '<span>Modo de exemplo: nada é salvo.</span><button class="btn btn-sm btn-outline" data-act="sairDemo">Sair do exemplo</button></div>';
+  else if (CELULAR && !INSTALADO && atual().view !== 'instalar') h = '<button class="banner banner-btn" data-act="abrirInstalar">' + ic('alertCircleOutline') + '<span>Aberto pelo navegador, o celular pode apagar o que você cadastrar. Toque aqui para usar pelo ícone.</span>' + ic('chevronRight') + '</button>';
   $('#banner').innerHTML = h;
 }
 
@@ -248,10 +262,10 @@ function stockBar(titulo, f) {
     '<div class="legend"><span><b style="background:var(--signal)"></b>' + f.livres + ' livres</span><span><b style="background:rgba(255,255,255,.4)"></b>' + f.noPrazo + ' alugadas</span>' +
     (f.atrasadas > 0 ? '<span><b style="background:#FF8A7E"></b>' + f.atrasadas + ' atrasadas</span>' : '') + '</div></div>';
 }
-/** O endereço inteiro é o link: um toque abre direto no Google Maps. */
+/** O endereço inteiro é o link: um toque abre direto no app de mapas. */
 function enderecoLink(end) {
-  return '<a class="addr" target="_blank" rel="noopener" href="' + esc(mapsUrl(end)) + '" aria-label="Abrir ' + esc(end) + ' no Google Maps">' +
-    '<span class="addr-ico">' + ic('mapMarkerOutline', 22) + '</span><span class="grow"><span class="addr-txt">' + esc(end) + '</span><span class="addr-sub">Abrir no Google Maps</span></span>' + ic('chevronRight', 22) + '</a>';
+  return '<a class="addr" target="_blank" rel="noopener" href="' + esc(mapsUrl(end)) + '" aria-label="Abrir ' + esc(end) + ' no ' + MAPAS + '">' +
+    '<span class="addr-ico">' + ic('mapMarkerOutline', 22) + '</span><span class="grow"><span class="addr-txt">' + esc(end) + '</span><span class="addr-sub">Abrir no ' + MAPAS + '</span></span>' + ic('chevronRight', 22) + '</a>';
 }
 function linha(label, valor, o) {
   o = o || {};
@@ -292,7 +306,7 @@ function linhaAgenda(l, hoje, tipo) {
   return '<div class="ag-row"><button class="ag-main" data-act="abrirLoc" data-id="' + esc(l.id) + '">' +
     '<span class="ag-q mono' + (j ? '' : ' ag-q0') + '">' + (j || '·') + '</span>' +
     '<span class="grow"><span class="ag-nome">' + esc(l.cliente_nome) + '</span><span class="ag-sub">' + esc(itensResumo(l.itens)) + '</span>' + (nota ? '<span class="ag-nota">' + nota + '</span>' : '') + '</span></button>' +
-    (l.endereco ? '<a class="ag-map" target="_blank" rel="noopener" href="' + esc(mapsUrl(l.endereco)) + '" aria-label="Abrir endereço de ' + esc(l.cliente_nome) + ' no Google Maps">' + ic('mapMarkerOutline', 22) + '</a>' : '') + '</div>';
+    (l.endereco ? '<a class="ag-map" target="_blank" rel="noopener" href="' + esc(mapsUrl(l.endereco)) + '" aria-label="Abrir endereço de ' + esc(l.cliente_nome) + ' no ' + MAPAS + '">' + ic('mapMarkerOutline', 22) + '</a>' : '') + '</div>';
 }
 function agenda(prods, locs, hoje) {
   const sel = agDia || hoje;
@@ -360,6 +374,28 @@ function detalheDia(prods, locs, d, hoje) {
 /* ================= Telas ================= */
 const VIEWS = {};
 
+/* Instalado = aberto pelo ícone da tela inicial. É o único jeito em que o celular guarda os dados de forma segura. */
+const CELULAR = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const INSTALADO = (function () { try { return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } })();
+VIEWS.instalar = function () {
+  const passo = (n, t) => '<li class="passo"><span class="passo-n mono">' + n + '</span><span>' + t + '</span></li>';
+  const iphone = APPLE;
+  let h = '<div class="card warn-card" style="margin-bottom:20px"><p style="margin:0">Quando o sistema é aberto pelo navegador, numa aba anônima ou dentro de outro app (WhatsApp, Instagram, Claude), o celular pode apagar tudo ao fechar a aba. <b>Pelo ícone da tela inicial os dados ficam guardados.</b></p></div>';
+  h += '<h2 class="sec">' + (iphone ? 'No iPhone' : 'No Android') + '</h2><ol class="passos">' +
+    (iphone
+      ? passo(1, 'Abra <b>netoo8090.github.io/gestor-locacoes2.0</b> no <b>Safari</b>. Se abriu dentro de outro app, toque em "Abrir no Safari" ou copie o endereço e cole no Safari. Não use aba privada.') +
+        passo(2, 'Toque no botão <b>Compartilhar</b> ' + ic('exportVariant', 18) + ' (embaixo, no meio da tela).') +
+        passo(3, 'Desça a lista e toque em <b>Adicionar à Tela de Início</b>, depois em <b>Adicionar</b>.') +
+        passo(4, 'Daqui para frente, abra o sistema <b>só pelo ícone</b> da Batalha\'s na tela inicial.')
+      : passo(1, 'Abra <b>netoo8090.github.io/gestor-locacoes2.0</b> no <b>Chrome</b>. Não use aba anônima.') +
+        passo(2, 'Toque no menu ⋮ (no canto de cima).') +
+        passo(3, 'Toque em <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>) e confirme.') +
+        passo(4, 'Daqui para frente, abra o sistema <b>só pelo ícone</b> da Batalha\'s na tela inicial.')) + '</ol>';
+  h += '<h2 class="sec">Já cadastrou coisas por aqui?</h2><p class="muted" style="margin:0 0 12px;font-size:14.5px">' + (iphone ? 'No iPhone, o ícone tem a memória separada do Safari: o que está aqui não aparece lá sozinho. ' : '') +
+    'Faça uma cópia de segurança agora e, no ícone, toque na engrenagem e em <b>Restaurar uma cópia</b>.</p>' + btn('Fazer cópia de segurança', 'copiaSeguranca', { cls: 'btn-outline btn-block', icon: 'databaseExportOutline' });
+  return { titulo: 'Usar pelo ícone', html: h };
+};
+
 VIEWS.backup = function () { return { titulo: 'Cópia de segurança', html: blocoBackup() }; };
 
 VIEWS.inicio = function () {
@@ -424,7 +460,7 @@ VIEWS.locacao = function (p) {
   const pags = S.pagamentos.filter((x) => x.locacao_id === l.id).sort((a, b) => String(a.data).localeCompare(String(b.data)));
   let h = '<div style="margin-bottom:18px"><div class="row-between" style="align-items:flex-start;margin-bottom:6px"><h1 class="page" style="flex:1;min-width:0">' + esc(l.cliente_nome) + '</h1>' + badge(st) + '</div>' +
     '<div style="font-weight:600;font-size:16px" class="' + (st === 'atrasada' ? 'c-danger' : '') + '">' + esc(descreverPrazo(l, st, hoje)) + '</div>' +
-    (l.cliente_telefone ? '<div class="muted" style="display:flex;align-items:center;gap:6px;margin-top:8px">' + ic('phoneOutline', 18) + '<span class="mono" style="font-size:14.5px">' + esc(l.cliente_telefone) + '</span></div>' : '') + '</div>';
+    (l.cliente_telefone ? '<div class="muted" style="display:flex;align-items:center;gap:6px;margin-top:8px">' + ic('phoneOutline', 18) + '<span class="mono" style="font-size:14.5px">' + esc(fmtTel(l.cliente_telefone)) + '</span></div>' : '') + '</div>';
   h += '<div class="sheet" style="margin-bottom:16px">' + linha('Valor total', money(l.valor_total), { mono: 1, forte: 1 }) + linha('Já pago', money(l.valor_pago), { mono: 1 }) +
     linha(pend > 0 ? 'Falta pagar' : 'Situação', pend > 0 ? money(pend) : 'Quitado', { mono: pend > 0, forte: 1, cor: pend > 0 ? 'var(--danger)' : 'var(--ok)' }) + '</div>';
   h += '<div class="stack" style="margin-bottom:24px">' +
@@ -465,7 +501,7 @@ function dadosRecibo(l) {
   if (!comValores) linhas.forEach((x) => { x.valor = null; });
   const acres = (Number(l.valor_total) || 0) - (Number(l.valor_base) || 0);
   return {
-    numero: pad4(l.recibo_numero || 0), cliente: l.cliente_nome || '', tel: l.cliente_telefone || '', end: l.endereco || '',
+    numero: pad4(l.recibo_numero || 0), cliente: l.cliente_nome || '', tel: fmtTel(l.cliente_telefone), end: l.endereco || '',
     retirada: fmtBR(l.data_retirada), devolucao: fmtBR(l.data_devolucao_prevista), periodo: l.dias + (l.dias > 1 ? ' diárias' : ' diária'),
     linhas: linhas, acrescimo: comValores && acres > 0.004 ? { txt: 'Acréscimo (+' + l.percentual_acrescimo + '%)', valor: acres } : null,
     total: Number(l.valor_total) || 0, emitido: fmtBR(hojeISO()),
@@ -678,9 +714,9 @@ VIEWS.locacaoForm = function (p) {
   let h = '<form id="form" novalidate>' +
     '<label class="field"><span>Cliente</span><input class="input" data-f="clienteNome" list="lista-clientes" autocomplete="off" placeholder="Nome do cliente" value="' + esc(fs.clienteNome) + '"></label>' +
     '<datalist id="lista-clientes">' + clientes().map((c) => '<option value="' + esc(c.nome) + '"></option>').join('') + '</datalist>' +
-    '<label class="field"><span>Telefone</span><input class="input" data-f="telefone" type="tel" inputmode="tel" placeholder="(opcional)" value="' + esc(fs.telefone) + '"></label>' +
+    '<label class="field"><span>Telefone</span><input class="input" data-f="telefone" type="tel" inputmode="tel" placeholder="(68) 99999-9999 (opcional)" value="' + esc(fs.telefone) + '"></label>' +
     '<label class="field"><span>Endereço do evento</span><input class="input" data-f="endereco" placeholder="Rua, número, bairro, cidade" value="' + esc(fs.endereco) + '"></label>' +
-    '<a class="link" id="f-maps" target="_blank" rel="noopener" href="#" hidden style="margin:-8px 0 14px">' + ic('mapMarkerOutline', 18) + 'Ver no Google Maps</a>' +
+    '<a class="link" id="f-maps" target="_blank" rel="noopener" href="#" hidden style="margin:-8px 0 14px">' + ic('mapMarkerOutline', 18) + 'Ver no ' + MAPAS + '</a>' +
     '<div class="two"><label class="field"><span>Retirada</span><input class="input" type="date" data-f="retirada" value="' + esc(fs.retirada) + '"></label>' +
     '<label class="field"><span>Devolução prevista</span><input class="input" type="date" data-f="devolucao" value="' + esc(fs.devolucao) + '"></label></div>' +
     '<p class="erro" id="f-dataerro" role="alert"></p>' +
@@ -728,7 +764,7 @@ async function salvarLocacao(forcar) {
   const base = parseNum(fs.valorBase) || 0;
   try {
     // cliente: reaproveita pelo nome (sem diferenciar maiúsculas) ou cria um novo
-    const tel = fs.telefone.trim(), end = fs.endereco.trim();
+    const tel = fmtTel(fs.telefone), end = fs.endereco.trim();
     let cli = S.clientes.find((c) => norm(c.nome) === norm(nome));
     if (cli) {
       const novo = Object.assign({}, cli);
@@ -846,7 +882,7 @@ VIEWS.clientes = function () {
   h += '<div class="sheet">' + cs.map((c) => {
     const lc = locs.filter((l) => norm(l.cliente_nome) === norm(c.nome));
     const pend = lc.reduce((s, l) => s + pendenteDe(l), 0);
-    return '<button class="srow" data-act="abrirCliente" data-id="' + esc(c.id) + '"><div class="grow"><div class="title ellipsis">' + esc(c.nome) + '</div><div class="sub ellipsis">' + (c.telefone ? esc(c.telefone) + ' · ' : '') + lc.length + ' locaç' + (lc.length === 1 ? 'ão' : 'ões') + '</div></div>' +
+    return '<button class="srow" data-act="abrirCliente" data-id="' + esc(c.id) + '"><div class="grow"><div class="title ellipsis">' + esc(c.nome) + '</div><div class="sub ellipsis">' + (c.telefone ? esc(fmtTel(c.telefone)) + ' · ' : '') + lc.length + ' locaç' + (lc.length === 1 ? 'ão' : 'ões') + '</div></div>' +
       (pend > 0 ? '<div style="text-align:right"><div class="mono c-danger" style="font-size:14.5px">' + money(pend) + '</div><div class="c-danger" style="font-size:12.5px">em aberto</div></div>' : '') +
       '<span class="muted">' + ic('chevronRight', 22) + '</span></button>';
   }).join('') + '</div>';
@@ -859,7 +895,7 @@ VIEWS.cliente = function (p) {
   const hoje = hojeISO();
   const lc = locacoes().filter((l) => norm(l.cliente_nome) === norm(c.nome));
   let h = '<h1 class="page">' + esc(c.nome) + '</h1>' +
-    (c.telefone ? '<div class="muted" style="display:flex;align-items:center;gap:6px;margin-top:6px">' + ic('phoneOutline', 18) + '<span class="mono" style="font-size:14.5px">' + esc(c.telefone) + '</span></div>' : '');
+    (c.telefone ? '<div class="muted" style="display:flex;align-items:center;gap:6px;margin-top:6px">' + ic('phoneOutline', 18) + '<span class="mono" style="font-size:14.5px">' + esc(fmtTel(c.telefone)) + '</span></div>' : '');
   if (c.endereco) h += '<div style="margin-top:14px">' + enderecoLink(c.endereco) + '</div>';
   if (c.observacoes) h += '<div class="card" style="margin-top:14px;white-space:pre-line">' + esc(c.observacoes) + '</div>';
   h += '<section style="margin:22px 0 8px"><h2 class="sec">Histórico de locações</h2>' + (lc.length ? lc.map((l) => ficha(l, hoje)).join('') : vazioBox('Este cliente ainda não tem locações.', 'calendarMonthOutline')) + '</section>';
@@ -875,7 +911,7 @@ VIEWS.clienteForm = function (p) {
   }
   const fs = p.fs;
   const h = '<form id="form" novalidate><label class="field"><span>Nome</span><input class="input" data-f="nome" value="' + esc(fs.nome) + '"></label>' +
-    '<label class="field"><span>Telefone</span><input class="input" type="tel" inputmode="tel" data-f="telefone" value="' + esc(fs.telefone) + '"></label>' +
+    '<label class="field"><span>Telefone</span><input class="input" type="tel" inputmode="tel" data-f="telefone" placeholder="(68) 99999-9999" value="' + esc(fs.telefone) + '"></label>' +
     '<label class="field"><span>Endereço</span><input class="input" data-f="endereco" placeholder="Endereço padrão (pode ajustar em cada locação)" value="' + esc(fs.endereco) + '"></label>' +
     '<label class="field"><span>Observações</span><textarea class="input" data-f="obs">' + esc(fs.obs) + '</textarea></label>' +
     '<p class="erro" id="f-erro" role="alert"></p><div class="stack">' + btn('Salvar cliente', 'salvarCliente', { cls: 'btn-primary btn-block' }) +
@@ -948,6 +984,7 @@ const ACT = {
   agHoje: () => { agMes = mesRefAtual(); agDia = null; render(); },
   copiaSeguranca: () => fazerCopia(),
   abrirBackup: () => ir('backup', {}),
+  abrirInstalar: () => ir('instalar', {}),
   restaurar: () => { const i = document.getElementById('arq-copia'); if (i) { i.value = ''; i.click(); } },
   editLoc: (d) => ir('locacaoForm', { id: d.id }),
   pagar: (d) => ir('pagamentoForm', { id: d.id }),
@@ -1029,7 +1066,7 @@ const ACT = {
     const p = atual().params, fs = p.fs; const nome = fs.nome.trim();
     if (!nome) return erroForm('Informe o nome do cliente.');
     const antigo = p.id ? S.clientes.find((x) => x.id === p.id) : null;
-    await put('clientes', Object.assign({}, antigo || { criado_em: new Date().toISOString() }, { id: p.id || undefined, nome: nome, telefone: fs.telefone.trim(), endereco: fs.endereco.trim(), observacoes: fs.obs.trim() }));
+    await put('clientes', Object.assign({}, antigo || { criado_em: new Date().toISOString() }, { id: p.id || undefined, nome: nome, telefone: fmtTel(fs.telefone), endereco: fs.endereco.trim(), observacoes: fs.obs.trim() }));
     voltar(); toast('Cliente salvo');
   }),
   excluirCliente: () => { const p = atual().params; dialogo({ titulo: 'Excluir cliente', texto: 'Isso não apaga as locações já feitas para ele.', botoes: [{ label: 'Cancelar' }, { label: 'Excluir', cls: 'btn-danger', acao: () => tentar(async () => {
@@ -1057,6 +1094,7 @@ document.addEventListener('click', (e) => {
 function aoDigitar(e) {
   const el = e.target, a = atual(), fs = a.params && a.params.fs;
   if (!fs) return;
+  if (el.dataset.f === 'telefone' && e.type === 'change') { const f = fmtTel(el.value); if (f !== el.value) el.value = f; }
   if (el.dataset.f) {
     fs[el.dataset.f] = el.value; if (el.dataset.f === 'valorBase') fs.baseAuto = false;
     if (a.view === 'produtoForm' && el.dataset.f === 'nome' && fs.tipoAuto) {

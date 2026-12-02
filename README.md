@@ -11,6 +11,9 @@ branch `main`, pasta `/ (root)`).
 
 No celular, abra o endereço e use **Adicionar à tela inicial**: o sistema vira
 um ícone com a logo, abre em tela cheia e funciona mesmo sem internet.
+**Use sempre pelo ícone:** aberto pelo navegador, numa aba anônima ou dentro de
+outro app, o celular pode apagar os dados ao fechar a aba. O sistema mostra um
+aviso no topo quando não está aberto pelo ícone.
 
 Os dados ficam guardados **só no aparelho** (no navegador). Por isso existe a
 **Cópia de segurança** (engrenagem no canto da tela Início): ela gera um arquivo que você
@@ -33,7 +36,8 @@ sistema avisa quando a última cópia tem mais de 7 dias.
 - **Valor:** valor base × acréscimo por período (1 dia 0%, 2 dias 10%, 3 dias 15%,
   +5% por dia a mais).
 - **Clientes:** cadastrados sozinhos pelo nome ao criar uma locação.
-- **Endereço:** um toque abre direto no Google Maps.
+- **Endereço:** um toque abre direto no Mapas (iPhone) ou no Google Maps (Android).
+- **Telefone:** sempre no formato (68) 99909-0909, também no recibo.
 - **Pagamentos:** sinal na criação e pagamentos parciais depois.
 - **Despesas:** você escreve no que gastou; o que já usou vira sugestão.
 - **Financeiro:** recebido, despesas e resultado por mês, e o total a receber.
