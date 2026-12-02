@@ -6,24 +6,26 @@ progressivo, clientes, pagamentos, despesas e financeiro do mês.
 
 ## Como abrir
 
-O sistema é uma página só: `index.html`. Abra no navegador do celular ou do
-computador.
+Endereço: **https://netoo8090.github.io/gestor-locacoes2.0/** (GitHub Pages,
+branch `main`, pasta `/ (root)`).
 
-- **Pelo link do Claude:** os dados ficam salvos online e aparecem iguais em
-  qualquer aparelho, com você logado na sua conta.
-- **Pelo GitHub Pages ou abrindo o arquivo direto:** funciona igual, mas os
-  dados ficam guardados só naquele navegador. A página avisa isso no topo.
+No celular, abra o endereço e use **Adicionar à tela inicial**: o sistema vira
+um ícone com a logo, abre em tela cheia e funciona mesmo sem internet.
 
-Para publicar no GitHub Pages: no repositório, vá em **Settings → Pages**,
-escolha a branch `main` e a pasta `/ (root)`, e salve. O endereço fica
-`https://netoo8090.github.io/gestor-locacoes2.0/`.
+Os dados ficam guardados **só no aparelho** (no navegador). Por isso existe a
+**Cópia de segurança** no fim da tela Início: ela gera um arquivo que você
+guarda no WhatsApp, Drive ou e-mail e, se trocar de celular ou limpar o
+navegador, usa em **Restaurar uma cópia** para trazer tudo de volta. O
+sistema avisa quando a última cópia tem mais de 7 dias.
 
 ## Funções
 
 - **Estoque:** mesas, cadeiras e outros itens, com quantidade e valor por diária.
-- **Início:** jogos completos livres, já descontando toda locação marcada e
-  ainda não devolvida (mesmo com retirada nos próximos dias), e quantos jogos
-  saem em cada um dos próximos 7 dias.
+- **Início:** jogos completos livres hoje (o que está no depósito agora) e a
+  **Agenda**: um calendário do mês com quantos jogos saem e voltam em cada dia
+  e os dias sem jogo livre marcados em vermelho. Tocando num dia aparecem
+  quem retira, quem devolve, as atrasadas, quantos jogos sobram livres nesse
+  dia, o endereço no Maps e o botão para criar uma locação naquela data.
 - **Jogo completo:** item próprio (1 mesa + 4 cadeiras) com preço próprio por
   diária, editável no Estoque.
 - **Nova locação:** todos os itens aparecem numa lista; é só digitar a
@@ -37,8 +39,8 @@ escolha a branch `main` e a pasta `/ (root)`, e salve. O endereço fica
 - **Financeiro:** recebido, despesas e resultado por mês, e o total a receber.
 - **Recibo:** botão "Gerar recibo" em cada locação. Recibo numerado (0001,
   0002…) em fonte de nota de máquina, com o nome da empresa em destaque, só o
-  valor total e a linha de assinatura. Dá para salvar como imagem, enviar em
-  texto pelo WhatsApp ou copiar o texto.
+  valor total e a linha de assinatura. Dá para enviar a imagem direto (WhatsApp
+  etc.), salvar no celular, mandar em texto pelo WhatsApp ou copiar o texto.
 
 ## Visual
 
@@ -57,6 +59,9 @@ src/regras.test.js    testes das regras: node src/regras.test.js
 src/icons.json        ícones (Material Design Icons)
 src/logo/             logo em tamanhos otimizados (e a original)
 src/build.py          junta tudo em index.html: python3 src/build.py
+manifest.webmanifest  nome e ícone do app na tela inicial
+sw.js                 guarda o app para abrir sem internet
+icone-*.png           ícones do app
 app-celular-expo/     versão antiga para celular (Expo/React Native); não tem as
                       mudanças mais recentes (logo, recibo, jogos por dia)
 ```

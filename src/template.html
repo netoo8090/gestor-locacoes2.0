@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#17140F">
 <link rel="icon" type="image/png" href="__LOGO64__">
 <link rel="apple-touch-icon" href="__TOUCH180__">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Batalha's">
 <title>Batalha's Locações</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -83,16 +87,56 @@ h2.sec{margin:0 0 10px;font:600 16px var(--fDisplay);letter-spacing:-.2px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend b{width:9px;height:9px;border-radius:2px;display:inline-block}
 
-.dias-t{margin-top:16px;font-weight:500;font-size:13.5px;color:var(--nightSoft)}
-.dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
-.dia{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 8px;border-radius:8px;background:rgba(255,255,255,.07);border:1px solid transparent}
-.dia-n{font-size:11.5px;font-weight:600;color:#fff}
-.dia-d{font-size:11px;color:var(--nightSoft)}
-.dia b{font-size:17px;color:rgba(255,255,255,.45);margin-top:3px}
-.dia.res{border-color:var(--signal);background:rgba(252,184,0,.14)}
-.dia.res b{color:var(--signal)}
-.dias-leg{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--nightSoft)}
-.dias-leg i{width:10px;height:10px;border-radius:3px;border:1px solid var(--signal);background:rgba(252,184,0,.14)}
+.agenda{margin-top:4px}
+.ag-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.ag-nav{display:flex;align-items:center;gap:2px}
+.ag-mes{font-weight:600;font-size:15px;min-width:118px;text-align:center}
+.cal{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 8px 12px}
+.cal-sem,.cal-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.cal-sem span{text-align:center;font-weight:600;font-size:12px;color:var(--soft);padding-bottom:6px}
+.cal-d{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-height:58px;padding:6px 0 5px;border:1px solid transparent;border-radius:10px;background:none}
+.cal-n{font:500 14.5px/1 var(--fMono);font-variant-numeric:tabular-nums}
+.cal-m{display:flex;flex-direction:column;align-items:center;gap:2px}
+.cal-d.passou .cal-n{color:var(--soft)}
+.cal-d.passou .cal-m{opacity:.55}
+.cal-d.hoje{border-color:var(--ink)}
+.cal-d.hoje .cal-n{font-weight:700}
+.cal-d.lotado{background:var(--dangerSoft)}
+.cal-d.lotado .cal-n{color:var(--danger);font-weight:700}
+.cal-d.sel{background:var(--ink);border-color:var(--ink)}
+.cal-d.sel .cal-n{color:var(--paper)}
+.cal-d.sel .cal-m{opacity:1}
+.m-sai,.m-volta{display:inline-block;min-width:22px;padding:1px 4px;border-radius:5px;font:500 11.5px/15px var(--fMono);font-style:normal;text-align:center}
+.m-sai{background:var(--primary);color:var(--onPrimary)}
+.m-volta{border:1.5px solid var(--soft);color:var(--ink);line-height:12px}
+.cal-d.sel .m-volta{border-color:var(--paper);color:var(--paper)}
+.m-lot{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--dangerSoft);border:1px solid var(--danger)}
+.cal-leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;padding:0 4px;font-size:12.5px;color:var(--soft)}
+.cal-leg span{display:inline-flex;align-items:center;gap:6px}
+.dia-det{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.dia-tit{margin:0 0 12px;font:600 17px var(--fDisplay);letter-spacing:-.2px}
+.dia-num{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;margin-bottom:14px}
+.dia-num div{padding:10px 8px;text-align:center}
+.dia-num div+div{border-left:1px solid var(--line)}
+.dia-num b{display:block;font-size:24px;line-height:1.1}
+.dia-num span{font-size:12.5px;color:var(--soft)}
+.dia-num .zero b,.dia-num .zero span{color:var(--danger)}
+.ag-grupo{margin-bottom:14px}
+.ag-gt{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px;margin-bottom:6px}
+.ag-row{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;overflow:hidden}
+.ag-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px 12px;border:0;background:none;text-align:left}
+.ag-q{flex:none;min-width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--primarySoft);color:var(--primaryInk);font-size:16px}
+.ag-q0{background:var(--neutralSoft);color:var(--soft)}
+.ag-nome{display:block;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-sub{display:block;font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-nota{display:block;font-size:12.5px;font-weight:600;margin-top:2px}
+.ag-nota .ic{margin-right:4px;vertical-align:-3px}
+.ag-ok{color:var(--ok)}.ag-atr{color:var(--danger)}
+.ag-map{flex:none;width:52px;display:grid;place-items:center;border-left:1px solid var(--line);color:var(--primaryInk)}
+.ag-vazio{margin:4px 0 14px;color:var(--soft);font-size:14.5px}
+.backup p{font-size:14.5px}
+.backup.atr{border-color:var(--warn);background:var(--warnSoft)}
+.backup.atr .btn-outline{background:var(--card)}
 .alerta{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:0 14px;margin-bottom:12px;border:0;border-radius:12px;background:var(--dangerSoft);color:var(--danger);font-weight:600;font-size:15px;text-align:left}
 .alerta span{flex:1}
 

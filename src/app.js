@@ -42,38 +42,82 @@ function descreverPrazo(l, st, hoje) {
 const COLS = ['produtos', 'clientes', 'locacoes', 'pagamentos', 'despesas', 'config'];
 const vazio = () => ({ produtos: [], clientes: [], locacoes: [], pagamentos: [], despesas: [], config: [] });
 let real = vazio(), demo = null, S = real;
-let modo = 'carregando'; // 'nuvem' | 'local' | 'carregando'
-let db = null, prontos = new Set(), semConexao = false, downloadsNs = null;
+let modo = 'carregando'; // 'local' | 'carregando'
 const LS_KEY = 'gestor-locacoes-v2';
 
-function limpo(o) { const c = Object.assign({}, o); delete c.id; delete c.valor_pago; return JSON.parse(JSON.stringify(c)); }
 
 async function put(col, obj) {
   const o = Object.assign({}, obj); if (!o.id) o.id = uid();
   const arr = S[col]; const i = arr.findIndex((x) => x.id === o.id);
   if (i >= 0) arr[i] = o; else arr.push(o);
   if (S === demo) return o;
-  if (modo === 'local') { salvarLocal(); return o; }
-  if (db) {
-    try { await db.collection(col).doc(o.id).set(limpo(o)); }
-    catch (e) { erroSalvar(e); throw e; }
-  }
+  salvarLocal();
   return o;
 }
 async function del(col, id) {
   S[col] = S[col].filter((x) => x.id !== id);
   if (S === demo) return;
-  if (modo === 'local') { salvarLocal(); return; }
-  if (db) { try { await db.collection(col).doc(id).delete(); } catch (e) { erroSalvar(e); throw e; } }
+  salvarLocal();
 }
-function erroSalvar(e) {
-  const code = e && e.code;
-  if (code === 'quota_exceeded') toast('O espaço de dados está cheio. Exclua registros antigos para continuar.');
-  else if (code === 'invalid_argument') toast('Você só pode ver estes dados, não alterar.');
-  else toast('Não foi possível salvar. Confira a internet e tente de novo.');
+function salvarLocal() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(real)); }
+  catch (e) { toast('O navegador não deixou salvar. Faça uma cópia de segurança e libere espaço no celular.'); }
 }
-function salvarLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(real)); } catch (e) { /* sem espaço */ } }
 function carregarLocal() { try { const r = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (r) COLS.forEach((c) => { real[c] = Array.isArray(r[c]) ? r[c] : []; }); } catch (e) { /* ignora */ } }
+
+/* ---------- Cópia de segurança (os dados ficam só neste aparelho) ---------- */
+const LS_BACKUP = LS_KEY + '-ultima-copia';
+function ultimaCopia() { try { return localStorage.getItem(LS_BACKUP) || ''; } catch (e) { return ''; } }
+function temDados() { return COLS.some((c) => c !== 'config' && real[c].length); }
+function podeCompartilhar(f) { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [f] })); } catch (e) { return false; } }
+function baixar(blob, nome) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function arquivoBackup() {
+  const dados = {}; COLS.forEach((c) => { dados[c] = real[c]; });
+  const txt = JSON.stringify({ app: 'gestor-locacoes', versao: 2, exportado_em: new Date().toISOString(), dados: dados }, null, 1);
+  const nome = 'copia-batalhas-' + hojeISO() + '.json';
+  return new File([txt], nome, { type: 'application/json' });
+}
+function marcarCopia() { try { localStorage.setItem(LS_BACKUP, hojeISO()); } catch (e) { /* ignora */ } }
+function blocoBackup() {
+  const u = ultimaCopia();
+  const dias = u ? diasEntre(u, hojeISO()) : null;
+  const atrasada = temDados() && (dias == null || dias >= 7);
+  const txt = u ? 'Última cópia em ' + fmtBR(u) + (dias >= 7 ? ', há ' + umDia(dias) : '') + '.' : 'Você ainda não fez nenhuma cópia.';
+  return '<section class="section"><h2 class="sec">Cópia de segurança</h2><div class="card backup' + (atrasada ? ' atr' : '') + '">' +
+    '<p style="margin:0 0 4px">Os dados ficam salvos só neste celular. Faça uma cópia toda semana e guarde no WhatsApp, Drive ou e-mail: se trocar de celular ou limpar o navegador, é ela que traz tudo de volta.</p>' +
+    '<p class="' + (atrasada ? 'c-warn' : 'muted') + '" style="margin:0 0 12px;font-weight:600;font-size:14px">' + esc(txt) + '</p>' +
+    '<div class="stack">' + btn('Fazer cópia de segurança', 'copiaSeguranca', { icon: 'databaseExportOutline', cls: atrasada ? 'btn-primary' : 'btn-outline' }) +
+    btn('Restaurar uma cópia', 'restaurar', { cls: 'btn-ghost', icon: 'backupRestore' }) + '</div></div>' + inputRestaurar() + '</section>';
+}
+function inputRestaurar() { return '<input type="file" id="arq-copia" accept=".json,application/json" hidden>'; }
+async function fazerCopia() {
+  const f = arquivoBackup();
+  if (podeCompartilhar(f)) {
+    try { await navigator.share({ files: [f], title: 'Cópia de segurança' }); marcarCopia(); render(); toast('Cópia enviada'); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  baixar(f, f.name); marcarCopia(); render(); toast('Cópia salva em Downloads');
+}
+function lerCopia(arq) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    let o = null;
+    try { o = JSON.parse(rd.result); } catch (e) { o = null; }
+    const d = o && o.dados;
+    if (!d || o.app !== 'gestor-locacoes' || !COLS.every((c) => c === 'config' || Array.isArray(d[c]))) return toast('Este arquivo não é uma cópia de segurança do sistema.');
+    const quando = o.exportado_em ? fmtBR(String(o.exportado_em).slice(0, 10)) : 'data desconhecida';
+    const n = (d.locacoes || []).length;
+    dialogo({ titulo: 'Restaurar cópia de ' + quando, texto: 'A cópia tem ' + n + (n === 1 ? ' locação' : ' locações') + '. Ela vai substituir tudo o que está neste celular agora.', botoes: [{ label: 'Cancelar' }, { label: 'Restaurar', cls: 'btn-primary', acao: () => {
+      COLS.forEach((c) => { real[c] = Array.isArray(d[c]) ? d[c] : []; });
+      demo = null; S = real; salvarLocal(); setTab('inicio'); toast('Cópia restaurada');
+    } }] });
+  };
+  rd.onerror = () => toast('Não foi possível ler o arquivo.');
+  rd.readAsText(arq);
+}
 
 function pagoDe(id) { return S.pagamentos.reduce((s, p) => s + (p.locacao_id === id ? Number(p.valor) || 0 : 0), 0); }
 function locacoes() {
@@ -95,9 +139,8 @@ function cfgJogo() {
 function jogosDe(itens) { const m = (itens || []).find((i) => i.do_jogo && i.produto_tipo === 'mesa'); return m ? Number(m.quantidade) || 0 : 0; }
 function avulsosDe(itens) { return (itens || []).filter((i) => !i.do_jogo); }
 function mapsUrl(end) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(end); }
-const FIM = '9999-12-31';
-/** Estoque livre descontando TODAS as locações em aberto (alugadas, atrasadas ou reservadas para os próximos dias). */
-function dispAgora(prods, locs, hoje) { return R.disponibilidadeProdutos(prods, locs, hoje, FIM, hoje); }
+/** Estoque livre num dia: desconta o que está com clientes nesse dia (inclui atrasadas). */
+function dispDia(prods, locs, dia, hoje) { return R.disponibilidadeProdutos(prods, locs, dia, dia, hoje); }
 function pendenteDe(l) { return Math.max(0, (Number(l.valor_total) || 0) - (Number(l.valor_pago) || 0)); }
 
 /* ================= Navegação ================= */
@@ -137,8 +180,6 @@ function aoMudarDados() {
 function renderBanner() {
   let h = '';
   if (S === demo) h = '<div class="banner info">' + ic('flaskOutline') + '<span>Modo de exemplo: nada é salvo.</span><button class="btn btn-sm btn-outline" data-act="sairDemo">Sair do exemplo</button></div>';
-  else if (modo === 'local') h = '<div class="banner">' + ic('alertCircleOutline') + '<span>Salvando só neste navegador. Abra pelo link do Claude, com sua conta, para salvar online.</span></div>';
-  else if (semConexao) h = '<div class="banner">' + ic('alertCircleOutline') + '<span>Sem conexão com o servidor. Os dados podem estar desatualizados.</span></div>';
   $('#banner').innerHTML = h;
 }
 
@@ -201,20 +242,102 @@ function linha(label, valor, o) {
 }
 function naoEncontrado(titulo) { return { titulo: titulo, html: vazioBox('Este registro não existe mais. Ele pode ter sido excluído.', 'alertCircleOutline', btn('Voltar', 'voltar', { cls: 'btn-outline', sm: true })) }; }
 
-/** Faixa dos próximos 7 dias: quantos jogos saem (são retirados) em cada dia. */
+/* ================= Agenda (calendário de saídas e voltas) ================= */
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-function proximosDias(prods, locs, hoje) {
-  const cel = [0, 1, 2, 3, 4, 5, 6].map((k) => {
-    const d = addDias(hoje, k);
-    const n = locs.reduce((s, l) => {
-      if (l.data_retirada !== d) return s;
-      if (l.data_devolucao_real && l.data_devolucao_real < l.data_retirada) return s; // encerrada antes de sair
-      return s + jogosDe(l.itens);
-    }, 0);
-    const nome = k === 0 ? 'Hoje' : SEMANA[new Date(d + 'T00:00:00').getDay()];
-    return '<div class="dia' + (n ? ' res' : '') + '" aria-label="' + nome + ', ' + fmtDM(d) + ': ' + (n ? n + (n === 1 ? ' jogo sai' : ' jogos saem') : 'nenhum jogo sai') + '"><span class="dia-n">' + nome + '</span><span class="dia-d">' + fmtDM(d) + '</span><b class="mono">' + (n || '–') + '</b></div>';
-  }).join('');
-  return '<div class="dias-t">Jogos que saem nos próximos dias</div><div class="dias">' + cel + '</div>';
+const SEMANA_EXT = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+let agMes = mesRefAtual(), agDia = null;
+/** Encerrada antes de sair (devolução registrada antes da retirada): não conta como saída. */
+function cancelada(l) { return !!(l.data_devolucao_real && l.data_devolucao_real < l.data_retirada); }
+function diaDeVolta(l) { return l.data_devolucao_real || l.data_devolucao_prevista; }
+function saemNo(locs, d) { return locs.filter((l) => l.data_retirada === d && !cancelada(l)); }
+function voltamNo(locs, d) { return locs.filter((l) => diaDeVolta(l) === d && !cancelada(l)); }
+function somaJogos(ls) { return ls.reduce((s, l) => s + jogosDe(l.itens), 0); }
+function diaExtenso(d, hoje) {
+  const dt = new Date(d + 'T00:00:00');
+  const base = SEMANA_EXT[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()];
+  if (d === hoje) return 'Hoje, ' + base;
+  if (d === addDias(hoje, 1)) return 'Amanhã, ' + base;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+function contaTxt(n, ls) {
+  if (n) return n + (n === 1 ? ' jogo' : ' jogos');
+  return ls.length === 1 ? '1 locação' : ls.length + ' locações';
+}
+/** Linha compacta de uma locação na agenda; o endereço vira um botão do Maps ao lado. */
+function linhaAgenda(l, hoje, tipo) {
+  const j = jogosDe(l.itens);
+  const st = R.statusLocacao(l, hoje);
+  let nota = '';
+  if (tipo === 'volta' && l.data_devolucao_real) nota = '<span class="ag-ok">' + ic('checkCircleOutline', 16) + 'Já voltou</span>';
+  else if (tipo === 'volta' && st === 'atrasada') nota = '<span class="ag-atr">Atrasada</span>';
+  else if (tipo === 'atrasada') nota = '<span class="ag-atr">Desde ' + fmtDM(l.data_devolucao_prevista) + '</span>';
+  else if (tipo === 'sai') nota = '<span class="muted">até ' + fmtDM(l.data_devolucao_prevista) + '</span>';
+  return '<div class="ag-row"><button class="ag-main" data-act="abrirLoc" data-id="' + esc(l.id) + '">' +
+    '<span class="ag-q mono' + (j ? '' : ' ag-q0') + '">' + (j || '·') + '</span>' +
+    '<span class="grow"><span class="ag-nome">' + esc(l.cliente_nome) + '</span><span class="ag-sub">' + esc(itensResumo(l.itens)) + '</span>' + (nota ? '<span class="ag-nota">' + nota + '</span>' : '') + '</span></button>' +
+    (l.endereco ? '<a class="ag-map" target="_blank" rel="noopener" href="' + esc(mapsUrl(l.endereco)) + '" aria-label="Abrir endereço de ' + esc(l.cliente_nome) + ' no Google Maps">' + ic('mapMarkerOutline', 22) + '</a>' : '') + '</div>';
+}
+function agenda(prods, locs, hoje) {
+  const sel = agDia || hoje;
+  const [y, m] = agMes.split('-').map(Number);
+  const primeiro = new Date(y, m - 1, 1), nDias = new Date(y, m, 0).getDate();
+  const temEstoque = cfgJogo().ok;
+  let cel = '';
+  for (let k = 0; k < primeiro.getDay(); k++) cel += '<span class="cal-v" aria-hidden="true"></span>';
+  for (let n = 1; n <= nDias; n++) {
+    const d = agMes + '-' + pad(n);
+    const s = saemNo(locs, d), v = voltamNo(locs, d);
+    const js = somaJogos(s), jv = somaJogos(v);
+    const futuro = d >= hoje;
+    const livres = futuro && temEstoque ? R.resumoEstoque(dispDia(prods, locs, d, hoje)).jogosCompletos : null;
+    const cls = ['cal-d'];
+    if (d === hoje) cls.push('hoje');
+    if (d === sel) cls.push('sel');
+    if (!futuro) cls.push('passou');
+    if (livres === 0) cls.push('lotado');
+    const partes = [];
+    if (s.length) partes.push((js ? js : s.length) + (js ? ' jogos saem' : ' saídas'));
+    if (v.length) partes.push((jv ? jv : v.length) + (jv ? ' jogos voltam' : ' voltas'));
+    if (livres === 0) partes.push('sem jogos livres');
+    cel += '<button class="' + cls.join(' ') + '" data-act="agDia" data-d="' + d + '" aria-pressed="' + (d === sel) + '" aria-label="' + n + ' de ' + MESES[m - 1] + (partes.length ? ': ' + partes.join(', ') : '') + '">' +
+      '<span class="cal-n">' + n + '</span>' +
+      '<span class="cal-m">' + (s.length ? '<i class="m-sai">' + (js || '•') + '</i>' : '') + (v.length ? '<i class="m-volta">' + (jv || '•') + '</i>' : '') + '</span></button>';
+  }
+  let h = '<section class="section agenda" aria-label="Agenda"><div class="ag-head"><h2 class="sec" style="margin:0">Agenda</h2>' +
+    '<div class="ag-nav"><button class="iconbtn" data-act="agAnt" aria-label="Mês anterior">' + ic('chevronLeft', 22) + '</button>' +
+    '<span class="ag-mes">' + mesLabel(agMes) + '</span>' +
+    '<button class="iconbtn" data-act="agProx" aria-label="Próximo mês">' + ic('chevronRight', 22) + '</button></div></div>' +
+    '<div class="cal"><div class="cal-sem" aria-hidden="true">' + SEMANA.map((x) => '<span>' + x.charAt(0) + '</span>').join('') + '</div>' +
+    '<div class="cal-g">' + cel + '</div>' +
+    '<div class="cal-leg"><span><i class="m-sai">3</i>jogos que saem</span><span><i class="m-volta">3</i>jogos que voltam</span><span><i class="m-lot"></i>sem jogos livres</span></div></div>';
+  if (agMes !== mesRefAtual() || sel !== hoje) h += '<button class="btn btn-ghost btn-sm" data-act="agHoje" style="margin:8px auto 0;display:flex">' + ic('calendarMonthOutline', 18) + 'Voltar para hoje</button>';
+  h += detalheDia(prods, locs, sel, hoje) + '</section>';
+  return h;
+}
+function detalheDia(prods, locs, d, hoje) {
+  const s = saemNo(locs, d).sort((a, b) => String(a.cliente_nome).localeCompare(b.cliente_nome));
+  const v = voltamNo(locs, d).sort((a, b) => String(a.cliente_nome).localeCompare(b.cliente_nome));
+  const atr = d === hoje ? locs.filter((l) => R.statusLocacao(l, hoje) === 'atrasada' && !v.includes(l)) : [];
+  const futuro = d >= hoje;
+  const cj = cfgJogo();
+  let livresTxt = '–', livresSub = '';
+  if (futuro && cj.ok) {
+    const r = R.resumoEstoque(dispDia(prods, locs, d, hoje));
+    livresTxt = String(r.jogosCompletos);
+    livresSub = r.jogosCompletos === 1 ? 'jogo livre' : 'jogos livres';
+  } else if (!futuro) livresSub = 'dia que passou';
+  else livresSub = 'cadastre mesa e cadeira';
+  const js = somaJogos(s), jv = somaJogos(v);
+  let h = '<div class="dia-det"><h3 class="dia-tit">' + esc(diaExtenso(d, hoje)) + '</h3>' +
+    '<div class="dia-num"><div><b class="mono">' + (s.length ? (js || s.length) : 0) + '</b><span>' + (js || !s.length ? 'saem' : (s.length === 1 ? 'saída' : 'saídas')) + '</span></div>' +
+    '<div><b class="mono">' + (v.length ? (jv || v.length) : 0) + '</b><span>' + (jv || !v.length ? 'voltam' : (v.length === 1 ? 'volta' : 'voltas')) + '</span></div>' +
+    '<div class="' + (livresTxt === '0' ? 'zero' : '') + '"><b class="mono">' + livresTxt + '</b><span>' + livresSub + '</span></div></div>';
+  if (s.length) h += '<div class="ag-grupo"><div class="ag-gt">' + ic('trayArrowUp', 18) + 'Saem · ' + contaTxt(js, s) + '</div>' + s.map((l) => linhaAgenda(l, hoje, 'sai')).join('') + '</div>';
+  if (v.length) h += '<div class="ag-grupo"><div class="ag-gt">' + ic('trayArrowDown', 18) + 'Voltam · ' + contaTxt(jv, v) + '</div>' + v.map((l) => linhaAgenda(l, hoje, 'volta')).join('') + '</div>';
+  if (atr.length) h += '<div class="ag-grupo"><div class="ag-gt c-danger">' + ic('alertCircleOutline', 18) + 'Atrasadas, ainda com o cliente</div>' + atr.map((l) => linhaAgenda(l, hoje, 'atrasada')).join('') + '</div>';
+  if (!s.length && !v.length && !atr.length) h += '<p class="ag-vazio">Nada sai nem volta neste dia.</p>';
+  if (futuro) h += btn(d === hoje ? 'Nova locação para hoje' : 'Nova locação neste dia', 'novaLocDia', { cls: 'btn-outline btn-block', icon: 'plus', id: d });
+  return h + '</div>';
 }
 
 /* ================= Telas ================= */
@@ -223,13 +346,10 @@ const VIEWS = {};
 VIEWS.inicio = function () {
   const hoje = hojeISO();
   const prods = produtos(), locs = locacoes();
-  const disp = dispAgora(prods, locs, hoje);
+  const disp = dispDia(prods, locs, hoje, hoje);
   const resumo = R.resumoEstoque(disp);
   const comSt = locs.map((l) => Object.assign({}, l, { status: R.statusLocacao(l, hoje) }));
-  const futuras = comSt.filter((l) => l.status === 'futura').sort((a, b) => a.data_retirada.localeCompare(b.data_retirada));
   const atrasadas = comSt.filter((l) => l.status === 'atrasada');
-  const devol = comSt.filter((l) => l.status === 'atrasada' || (l.status === 'ativa' && l.data_devolucao_prevista === hoje))
-    .sort((a, b) => a.data_devolucao_prevista.localeCompare(b.data_devolucao_prevista));
   const aReceber = locs.reduce((s, l) => s + pendenteDe(l), 0);
   const mes = mesRefAtual();
   const recebido = S.pagamentos.filter((p) => String(p.data).slice(0, 7) === mes).reduce((s, p) => s + (Number(p.valor) || 0), 0);
@@ -240,22 +360,20 @@ VIEWS.inicio = function () {
   if (!prods.length) {
     h += '<div class="section">' + vazioBox('Cadastre suas mesas e cadeiras no Estoque para começar a controlar as locações.', 'tableFurniture',
       '<div class="stack" style="width:100%">' + btn('Cadastrar no Estoque', 'novoProduto', { icon: 'plus' }) +
-      (S === real ? btn('Ver como funciona, com dados de exemplo', 'entrarDemo', { cls: 'btn-outline', icon: 'flaskOutline' }) : '') + '</div>') + '</div>';
-  } else {
-    h += '<section class="hero" aria-label="Estoque livre"><div class="hero-label">Jogos completos livres</div><div class="hero-num">' + resumo.jogosCompletos + '</div>' +
-      '<div class="hero-sub">Já descontando as locações marcadas · 1 jogo = 1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras</div>' +
-      proximosDias(prods, locs, hoje) +
-      stockBar('Cadeiras', faixa(disp, comSt, 'cadeira')) + stockBar('Mesas', faixa(disp, comSt, 'mesa')) + '</section>';
+      btn('Restaurar uma cópia de segurança', 'restaurar', { cls: 'btn-outline', icon: 'backupRestore' }) +
+      (S === real ? btn('Ver como funciona, com dados de exemplo', 'entrarDemo', { cls: 'btn-ghost', icon: 'flaskOutline' }) : '') + '</div>') + '</div>';
+    return { html: h + inputRestaurar() };
   }
+  h += '<section class="hero" aria-label="Estoque livre hoje"><div class="hero-label">Jogos completos livres hoje</div><div class="hero-num">' + resumo.jogosCompletos + '</div>' +
+    '<div class="hero-sub">O que está no depósito agora · 1 jogo = 1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras</div>' +
+    stockBar('Cadeiras', faixa(disp, comSt, 'cadeira')) + stockBar('Mesas', faixa(disp, comSt, 'mesa')) + '</section>';
   if (atrasadas.length) {
     h += '<button class="alerta" data-act="verAtrasadas">' + ic('alertCircleOutline', 22) + '<span>' + (atrasadas.length === 1 ? '1 locação atrasada' : atrasadas.length + ' locações atrasadas') + '</span>' + ic('chevronRight', 22) + '</button>';
   }
+  h += agenda(prods, locs, hoje);
   h += '<div class="sheet cols" style="margin-bottom:28px"><div class="col"><div class="lbl">A receber</div><div class="mono" style="font-size:19px;margin-top:4px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '</div><div class="sub" style="font-size:12.5px">de todas as locações</div></div>' +
     '<div class="col"><div class="lbl">Caixa do mês</div><div class="mono" style="font-size:19px;margin-top:4px;color:' + (caixa < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(caixa) + '</div><div class="sub" style="font-size:12.5px">recebido − despesas</div></div></div>';
-  h += '<section class="section"><h2 class="sec">Devolvem hoje ou estão atrasadas</h2>' +
-    (devol.length ? devol.map((l) => ficha(l, hoje)).join('') : vazioBox('Nenhuma devolução pendente hoje.', 'checkCircleOutline')) + '</section>';
-  h += '<section class="section"><h2 class="sec">Próximas retiradas</h2>' +
-    (futuras.length ? futuras.slice(0, 5).map((l) => ficha(l, hoje)).join('') : vazioBox('Nenhuma retirada agendada.', 'calendarMonthOutline', btn('Nova locação', 'novaLoc', { cls: 'btn-outline', sm: true, icon: 'plus' }))) + '</section>';
+  if (S === real) h += blocoBackup();
   return { html: h };
 };
 
@@ -410,10 +528,10 @@ VIEWS.recibo = function (p) {
   const l = locacoes().find((x) => x.id === p.id);
   if (!l) return naoEncontrado('Recibo');
   const r = dadosRecibo(l), txt = textoRecibo(r);
-  const podeSalvar = !!downloadsNs || !(window.claude && window.claude.use);
   const h = '<div class="recibo-wrap"><img id="rec-img" alt="Recibo nº ' + esc(r.numero) + ' de ' + esc(r.cliente) + ', valor total ' + esc(money(r.total)) + '"><div class="loading" id="rec-load">Montando o recibo…</div></div>' +
     '<div class="stack" style="margin-top:16px">' +
-    (podeSalvar ? btn('Salvar imagem do recibo', 'salvarRecibo', { icon: 'trayArrowDown' }) : '<p class="help" style="text-align:center">Para salvar, toque e segure na imagem do recibo.</p>') +
+    btn('Enviar imagem do recibo', 'enviarRecibo', { icon: 'shareVariant', cls: 'btn-primary', id: 'rec-share' }) +
+    btn('Salvar imagem no celular', 'salvarRecibo', { icon: 'trayArrowDown', cls: 'btn-outline' }) +
     '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(waLink(r.tel, txt)) + '">' + ic('whatsapp') + 'Enviar em texto pelo WhatsApp</a>' +
     btn('Copiar texto do recibo', 'copiarRecibo', { cls: 'btn-ghost', icon: 'contentCopy' }) + '</div>' +
     '<p class="help" style="text-align:center;margin-top:10px">' + (r.tel ? 'O WhatsApp abre na conversa com ' + esc(r.cliente) + '.' : 'Esta locação não tem telefone: o WhatsApp vai pedir para você escolher o contato.') + '</p>';
@@ -532,7 +650,7 @@ function derivados(fs) {
 VIEWS.locacaoForm = function (p) {
   const titulo = p.id ? 'Editar locação' : 'Nova locação';
   if (!S.produtos.length) return { titulo: titulo, html: vazioBox('Cadastre pelo menos um item no Estoque antes de criar uma locação.', 'tableFurniture', btn('Cadastrar item', 'novoProduto', { icon: 'plus' })) };
-  if (!p.fs) p.fs = initLocForm(p.id);
+  if (!p.fs) { p.fs = initLocForm(p.id); if (!p.id && p.retirada) p.fs.retirada = p.retirada; }
   if (!p.fs) return naoEncontrado(titulo);
   const fs = p.fs;
   const cj = cfgJogo();
@@ -634,7 +752,7 @@ VIEWS.pagamentoForm = function (p) {
 
 VIEWS.estoque = function () {
   const hoje = hojeISO();
-  const disp = dispAgora(produtos(), locacoes(), hoje);
+  const disp = dispDia(produtos(), locacoes(), hoje, hoje);
   const resumo = R.resumoEstoque(disp);
   const TL = { mesa: 'Mesa', cadeira: 'Cadeira', outro: 'Outro item' };
   const TI = { mesa: 'tableFurniture', cadeira: 'seatOutline', outro: 'packageVariantClosed' };
@@ -647,7 +765,7 @@ VIEWS.estoque = function () {
     '<div class="row-between" style="align-items:baseline"><div class="title">Jogo completo</div><span class="mono" style="font-size:15px">' + money(cj.preco) + '<span class="muted" style="font-family:var(--fText);font-weight:400;font-size:13px">/dia</span></span></div>' +
     '<div class="sub">1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras' + (cj.ok ? ' · ' + esc(cj.mesa.nome) + ' e ' + esc(cj.cadeira.nome) : '') + '</div>' +
     (cj.ok
-      ? '<div class="row-between" style="margin-top:8px"><span class="muted" style="font-size:13.5px"><span class="mono" style="color:var(--ink);font-size:14.5px">' + resumo.jogosCompletos + '</span> jogos livres</span>' + btn('Editar', 'editJogo', { cls: 'btn-ghost', sm: true, icon: 'pencilOutline' }) + '</div>'
+      ? '<div class="row-between" style="margin-top:8px"><span class="muted" style="font-size:13.5px"><span class="mono" style="color:var(--ink);font-size:14.5px">' + resumo.jogosCompletos + '</span> jogos livres hoje</span>' + btn('Editar', 'editJogo', { cls: 'btn-ghost', sm: true, icon: 'pencilOutline' }) + '</div>'
       : '<div class="hint" style="margin-top:8px">Cadastre pelo menos uma mesa e uma cadeira para usar jogos completos.</div>') +
     '</div></div></div>';
   h += '<h2 class="sec">Itens do estoque</h2>';
@@ -803,6 +921,13 @@ const ACT = {
   filtro: (d) => { filtroLoc = d.f; render(); },
   abrirLoc: (d) => ir('locacao', { id: d.id }),
   novaLoc: () => ir('locacaoForm', {}),
+  novaLocDia: (d) => ir('locacaoForm', { retirada: d.id }),
+  agDia: (d) => { agDia = d.d; agMes = d.d.slice(0, 7); render(); const el = document.querySelector('.dia-det'); if (el && el.getBoundingClientRect().top > window.innerHeight - 120) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  agAnt: () => { agMes = mesAdj(agMes, -1); render(); },
+  agProx: () => { agMes = mesAdj(agMes, 1); render(); },
+  agHoje: () => { agMes = mesRefAtual(); agDia = null; render(); },
+  copiaSeguranca: () => fazerCopia(),
+  restaurar: () => { const i = document.getElementById('arq-copia'); if (i) { i.value = ''; i.click(); } },
   editLoc: (d) => ir('locacaoForm', { id: d.id }),
   pagar: (d) => ir('pagamentoForm', { id: d.id }),
   novoProduto: () => ir('produtoForm', {}),
@@ -837,21 +962,16 @@ const ACT = {
     }
     ir('recibo', { id: d.id });
   }),
-  salvarRecibo: async () => {
+  enviarRecibo: async () => {
     if (!reciboBlob) return toast('O recibo ainda está sendo montado. Tente de novo em um instante.');
-    if (downloadsNs) {
-      try { const r = await downloadsNs.save({ filename: reciboNome, data: reciboBlob }); if (r && r.status === 'saved') toast('Recibo salvo'); }
-      catch (e) {
-        const c = e && e.code;
-        if (c === 'declined') return;
-        if (c === 'host_unavailable') toast('Este app não salva arquivos. Abra o link no navegador para salvar.');
-        else if (c === 'rate_limited') toast('Aguarde um instante e tente de novo.');
-        else toast('Não foi possível salvar. Toque e segure na imagem para salvar.');
-      }
-      return;
-    }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(reciboBlob); a.download = reciboNome;
-    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const f = new File([reciboBlob], reciboNome, { type: 'image/png' });
+    if (!podeCompartilhar(f)) { baixar(f, reciboNome); return toast('Este navegador não envia direto. A imagem foi salva para você anexar no WhatsApp.'); }
+    try { await navigator.share({ files: [f], title: 'Recibo' }); }
+    catch (e) { if (!(e && e.name === 'AbortError')) toast('Não foi possível enviar. Use "Salvar imagem no celular".'); }
+  },
+  salvarRecibo: () => {
+    if (!reciboBlob) return toast('O recibo ainda está sendo montado. Tente de novo em um instante.');
+    baixar(reciboBlob, reciboNome); toast('Recibo salvo em Downloads');
   },
   copiarRecibo: () => {
     const t = atual().params.texto || '';
@@ -932,6 +1052,7 @@ function aoDigitar(e) {
 }
 document.addEventListener('input', aoDigitar);
 document.addEventListener('change', aoDigitar);
+document.addEventListener('change', (e) => { if (e.target.id === 'arq-copia' && e.target.files && e.target.files[0]) lerCopia(e.target.files[0]); });
 document.addEventListener('submit', (e) => e.preventDefault());
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== tab) setTab(h, true); });
 
@@ -995,28 +1116,13 @@ function dadosExemplo() {
 }
 
 /* ================= Início ================= */
-function iniciarLocal() { modo = 'local'; carregarLocal(); render(true); }
-async function iniciar() {
+function iniciar() {
   const h = location.hash.slice(1); if (TABS.some((t) => t[0] === h)) tab = h;
-  let banco = null;
-  try { if (window.claude && typeof window.claude.use === 'function') banco = await window.claude.use('db'); } catch (e) { banco = null; }
-  try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then((d) => { downloadsNs = d || null; if (atual().view === 'recibo') render(); }).catch(() => null); } catch (e) { /* sem downloads */ }
-  if (!banco) return iniciarLocal();
-  db = banco; modo = 'carregando';
-  const timer = setTimeout(() => { semConexao = true; if (modo === 'carregando') { modo = 'nuvem'; render(true); } else renderBanner(); }, 10000);
-  COLS.forEach((col) => {
-    db.collection(col).onSnapshot((snap) => {
-      real[col] = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
-      prontos.add(col);
-      if (!snap.metadata.fromCache && semConexao) { semConexao = false; renderBanner(); }
-      if (modo === 'carregando' && prontos.size === COLS.length) { clearTimeout(timer); modo = 'nuvem'; render(true); return; }
-      if (S === real) aoMudarDados();
-    }, (err) => {
-      clearTimeout(timer);
-      if (err && (err.code === 'not_granted' || err.code === 'capability_disabled' || err.code === 'capability_removed')) { db = null; return iniciarLocal(); }
-      semConexao = true; if (modo === 'carregando') { modo = 'nuvem'; render(true); } else renderBanner();
-    });
-  });
+  modo = 'local'; carregarLocal(); render(true);
+  // Pede ao navegador para não apagar os dados sozinho quando faltar espaço.
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => null); } catch (e) { /* ignora */ }
+  // Funciona sem internet depois da primeira visita.
+  try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => null); } catch (e) { /* ignora */ }
 }
 iniciar();
 })();
