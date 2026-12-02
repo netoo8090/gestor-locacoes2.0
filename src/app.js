@@ -86,12 +86,13 @@ function blocoBackup() {
   const dias = u ? diasEntre(u, hojeISO()) : null;
   const atrasada = temDados() && (dias == null || dias >= 7);
   const txt = u ? 'Última cópia em ' + fmtBR(u) + (dias >= 7 ? ', há ' + umDia(dias) : '') + '.' : 'Você ainda não fez nenhuma cópia.';
-  return '<section class="section"><h2 class="sec">Cópia de segurança</h2><div class="card backup' + (atrasada ? ' atr' : '') + '">' +
+  return '<div class="card backup' + (atrasada ? ' atr' : '') + '">' +
     '<p style="margin:0 0 4px">Os dados ficam salvos só neste celular. Faça uma cópia toda semana e guarde no WhatsApp, Drive ou e-mail: se trocar de celular ou limpar o navegador, é ela que traz tudo de volta.</p>' +
     '<p class="' + (atrasada ? 'c-warn' : 'muted') + '" style="margin:0 0 12px;font-weight:600;font-size:14px">' + esc(txt) + '</p>' +
     '<div class="stack">' + btn('Fazer cópia de segurança', 'copiaSeguranca', { icon: 'databaseExportOutline', cls: atrasada ? 'btn-primary' : 'btn-outline' }) +
-    btn('Restaurar uma cópia', 'restaurar', { cls: 'btn-ghost', icon: 'backupRestore' }) + '</div></div>' + inputRestaurar() + '</section>';
+    btn('Restaurar uma cópia', 'restaurar', { cls: 'btn-ghost', icon: 'backupRestore' }) + '</div></div>' + inputRestaurar();
 }
+function copiaAtrasada() { const u = ultimaCopia(); return temDados() && (!u || diasEntre(u, hojeISO()) >= 7); }
 function inputRestaurar() { return '<input type="file" id="arq-copia" accept=".json,application/json" hidden>'; }
 async function fazerCopia() {
   const f = arquivoBackup();
@@ -359,6 +360,8 @@ function detalheDia(prods, locs, d, hoje) {
 /* ================= Telas ================= */
 const VIEWS = {};
 
+VIEWS.backup = function () { return { titulo: 'Cópia de segurança', html: blocoBackup() }; };
+
 VIEWS.inicio = function () {
   const hoje = hojeISO();
   const prods = produtos(), locs = locacoes();
@@ -372,7 +375,8 @@ VIEWS.inicio = function () {
   const gastos = S.despesas.filter((d) => String(d.data).slice(0, 7) === mes).reduce((s, d) => s + (Number(d.valor) || 0), 0);
   const caixa = recebido - gastos;
 
-  let h = '<div class="brand"><h1 class="sr">Batalha\'s Locações, início</h1><img src="__LOGO240__" alt="Batalha\'s Locações" width="104" height="104"></div>';
+  let h = '<div class="brand"><h1 class="sr">Batalha\'s Locações, início</h1><img src="__LOGO240__" alt="Batalha\'s Locações" width="104" height="104">' +
+    (S === real ? '<button class="iconbtn brand-cfg" data-act="abrirBackup" aria-label="Cópia de segurança' + (copiaAtrasada() ? ' (faça uma cópia nova)' : '') + '">' + ic('cogOutline', 24) + (copiaAtrasada() ? '<i class="dot" aria-hidden="true"></i>' : '') + '</button>' : '') + '</div>';
   if (!prods.length) {
     h += '<div class="section">' + vazioBox('Cadastre suas mesas e cadeiras no Estoque para começar a controlar as locações.', 'tableFurniture',
       '<div class="stack" style="width:100%">' + btn('Cadastrar no Estoque', 'novoProduto', { icon: 'plus' }) +
@@ -389,7 +393,6 @@ VIEWS.inicio = function () {
   h += agenda(prods, locs, hoje);
   h += '<div class="sheet cols" style="margin-bottom:28px"><div class="col"><div class="lbl">A receber</div><div class="mono" style="font-size:19px;margin-top:4px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '</div><div class="sub" style="font-size:12.5px">de todas as locações</div></div>' +
     '<div class="col"><div class="lbl">Caixa do mês</div><div class="mono" style="font-size:19px;margin-top:4px;color:' + (caixa < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(caixa) + '</div><div class="sub" style="font-size:12.5px">recebido − despesas</div></div></div>';
-  if (S === real) h += blocoBackup();
   return { html: h };
 };
 
@@ -944,6 +947,7 @@ const ACT = {
   agProx: () => { agMes = mesAdj(agMes, 1); render(); },
   agHoje: () => { agMes = mesRefAtual(); agDia = null; render(); },
   copiaSeguranca: () => fazerCopia(),
+  abrirBackup: () => ir('backup', {}),
   restaurar: () => { const i = document.getElementById('arq-copia'); if (i) { i.value = ''; i.click(); } },
   editLoc: (d) => ir('locacaoForm', { id: d.id }),
   pagar: (d) => ir('pagamentoForm', { id: d.id }),

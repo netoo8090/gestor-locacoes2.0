@@ -13,7 +13,7 @@ No celular, abra o endereço e use **Adicionar à tela inicial**: o sistema vira
 um ícone com a logo, abre em tela cheia e funciona mesmo sem internet.
 
 Os dados ficam guardados **só no aparelho** (no navegador). Por isso existe a
-**Cópia de segurança** no fim da tela Início: ela gera um arquivo que você
+**Cópia de segurança** (engrenagem no canto da tela Início): ela gera um arquivo que você
 guarda no WhatsApp, Drive ou e-mail e, se trocar de celular ou limpar o
 navegador, usa em **Restaurar uma cópia** para trazer tudo de volta. O
 sistema avisa quando a última cópia tem mais de 7 dias.
