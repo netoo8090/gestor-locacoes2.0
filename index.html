@@ -536,7 +536,7 @@ function lerCopia(arq) {
     const n = (d.locacoes || []).length;
     dialogo({ titulo: 'Restaurar cópia de ' + quando, texto: 'A cópia tem ' + n + (n === 1 ? ' locação' : ' locações') + '. Ela vai substituir tudo o que está neste celular agora.', botoes: [{ label: 'Cancelar' }, { label: 'Restaurar', cls: 'btn-primary', acao: () => {
       COLS.forEach((c) => { real[c] = Array.isArray(d[c]) ? d[c] : []; });
-      demo = null; S = real; salvarLocal(); setTab('inicio'); toast('Cópia restaurada');
+      demo = null; S = real; corrigirTipos(); salvarLocal(); setTab('inicio'); toast('Cópia restaurada');
     } }] });
   };
   rd.onerror = () => toast('Não foi possível ler o arquivo.');
@@ -559,6 +559,22 @@ function cfgJogo() {
   const cadeira = prods.find((p) => p.id === c.cadeira_id && p.tipo === 'cadeira') || prods.find((p) => p.tipo === 'cadeira') || null;
   const preco = c.preco_jogo != null ? Number(c.preco_jogo) || 0 : PRECO_JOGO_PADRAO;
   return { preco: preco, mesa: mesa, cadeira: cadeira, ok: !!(mesa && cadeira) };
+}
+/** "Mesa", "MESA redonda" → mesa; "Cadeira…" → cadeira. Só o começo do nome ("Toalha de mesa" fica de fora). */
+function tipoPeloNome(nome) { const m = /^\s*(mesas?|cadeiras?)\b/i.exec(String(nome || '')); return m ? (m[1].toLowerCase().startsWith('mesa') ? 'mesa' : 'cadeira') : null; }
+function ajudaTipo(t) { return t === 'outro' ? 'Toalhas, tendas, caixas de som… Não entram no jogo completo.' : 'Itens do tipo ' + t + ' entram no jogo completo (1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras).'; }
+/** Se não existe nenhum item do tipo mesa (ou cadeira), mas há um item chamado "Mesa…" (ou "Cadeira…") com outro tipo, corrige o tipo. */
+function corrigirTipos() {
+  let mudou = false;
+  ['mesa', 'cadeira'].forEach((t) => {
+    if (real.produtos.some((p) => p.tipo === t)) return;
+    real.produtos.forEach((p) => {
+      if (tipoPeloNome(p.nome) !== t) return;
+      p.tipo = t; mudou = true;
+      real.locacoes.forEach((l) => (l.itens || []).forEach((i) => { if (i.produto_id === p.id) i.produto_tipo = t; }));
+    });
+  });
+  if (mudou) salvarLocal();
 }
 function jogosDe(itens) { const m = (itens || []).find((i) => i.do_jogo && i.produto_tipo === 'mesa'); return m ? Number(m.quantidade) || 0 : 0; }
 function avulsosDe(itens) { return (itens || []).filter((i) => !i.do_jogo); }
@@ -999,6 +1015,7 @@ function escolhaHtml(fs) {
   const cj = cfgJogo();
   let h = '';
   if (cj.ok) h += linhaEscolha('jogos', 'Jogo completo', '1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras · <span class="mono">' + money(cj.preco) + '<\/span>/dia', fs.jogos);
+  else h += '<div class="pick"><div class="grow"><div class="title">Jogo completo<\/div><div class="hint">Aparece quando houver no Estoque um item do tipo <b>Mesa<\/b> e outro do tipo <b>Cadeira<\/b>. ' + (cj.mesa ? 'Falta marcar a cadeira.' : cj.cadeira ? 'Falta marcar a mesa.' : 'Abra cada item no Estoque e escolha o tipo.') + '<\/div><\/div><\/div>';
   produtos().forEach((p) => { h += linhaEscolha(p.id, p.nome, '<span class="mono">' + money(p.valor_diaria) + '<\/span>/dia', fs.qtd[p.id]); });
   return h;
 }
@@ -1211,13 +1228,13 @@ VIEWS.produtoForm = function (p) {
     if (p.id) {
       const x = S.produtos.find((y) => y.id === p.id); if (!x) return naoEncontrado(titulo);
       p.fs = { nome: x.nome, tipo: x.tipo, quantidade: String(x.quantidade_total), valor: numInput(x.valor_diaria), obs: x.observacoes || '' };
-    } else p.fs = { nome: '', tipo: 'mesa', quantidade: '', valor: '', obs: '' };
+    } else p.fs = { nome: '', tipo: 'outro', quantidade: '', valor: '', obs: '', tipoAuto: true };
   }
   const fs = p.fs;
   const TIPOS = [['mesa', 'Mesa', 'tableFurniture'], ['cadeira', 'Cadeira', 'seatOutline'], ['outro', 'Outro', 'packageVariantClosed']];
   const h = '<form id="form" novalidate><label class="field"><span>Nome do item<\/span><input class="input" data-f="nome" placeholder="Ex.: Mesa retangular, Cadeira plástica" value="' + esc(fs.nome) + '"><\/label>' +
     '<div class="field"><span class="flabel">Tipo<\/span><div class="two" role="group" aria-label="Tipo">' + TIPOS.map((t) => '<button class="chip" style="justify-content:center;min-height:48px" data-act="tipo" data-v="' + t[0] + '" aria-pressed="' + (fs.tipo === t[0]) + '">' + ic(t[2], 18) + t[1] + '<\/button>').join('') + '<\/div>' +
-    (fs.tipo !== 'outro' ? '<div class="help">Itens do tipo ' + (fs.tipo === 'mesa' ? 'mesa' : 'cadeira') + ' entram sozinhos no cálculo de jogos completos.<\/div>' : '') + '<\/div>' +
+    '<div class="help" id="tipo-help">' + ajudaTipo(fs.tipo) + '<\/div><\/div>' +
     '<div class="two"><label class="field"><span>Quantidade total<\/span><input class="input mono" data-f="quantidade" inputmode="numeric" placeholder="0" value="' + esc(fs.quantidade) + '"><\/label>' +
     '<label class="field"><span>Valor por diária (R$)<\/span><input class="input mono" data-f="valor" inputmode="decimal" placeholder="0,00" value="' + esc(fs.valor) + '"><\/label><\/div>' +
     '<label class="field"><span>Observações<\/span><textarea class="input" data-f="obs" placeholder="Cor, material, estado de conservação…">' + esc(fs.obs) + '<\/textarea><\/label>' +
@@ -1417,7 +1434,7 @@ const ACT = {
     voltar(); toast('Pagamento registrado');
   }),
 
-  tipo: (d) => { fsAtual().tipo = d.v; render(); },
+  tipo: (d) => { const fs = fsAtual(); fs.tipo = d.v; fs.tipoAuto = false; render(); },
   salvarProduto: () => tentar(async () => {
     const p = atual().params, fs = p.fs; const nome = fs.nome.trim(); const q = Number(fs.quantidade);
     if (!nome) return erroForm('Informe o nome do item.');
@@ -1460,7 +1477,14 @@ document.addEventListener('click', (e) => {
 function aoDigitar(e) {
   const el = e.target, a = atual(), fs = a.params && a.params.fs;
   if (!fs) return;
-  if (el.dataset.f) { fs[el.dataset.f] = el.value; if (el.dataset.f === 'valorBase') fs.baseAuto = false; }
+  if (el.dataset.f) {
+    fs[el.dataset.f] = el.value; if (el.dataset.f === 'valorBase') fs.baseAuto = false;
+    if (a.view === 'produtoForm' && el.dataset.f === 'nome' && fs.tipoAuto) {
+      fs.tipo = tipoPeloNome(el.value) || 'outro';
+      document.querySelectorAll('[data-act="tipo"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.tipo)));
+      const hp = document.getElementById('tipo-help'); if (hp) hp.textContent = ajudaTipo(fs.tipo);
+    }
+  }
   else if (el.dataset.q) { if (el.dataset.q === 'jogos') fs.jogos = el.value.replace(/\D/g, ''); else fs.qtd[el.dataset.q] = el.value.replace(/\D/g, ''); }
   else return;
   if (a.view === 'locacaoForm') {
@@ -1542,7 +1566,7 @@ function dadosExemplo() {
 /* ================= Início ================= */
 function iniciar() {
   const h = location.hash.slice(1); if (TABS.some((t) => t[0] === h)) tab = h;
-  modo = 'local'; carregarLocal(); render(true);
+  modo = 'local'; carregarLocal(); corrigirTipos(); render(true);
   // Pede ao navegador para não apagar os dados sozinho quando faltar espaço.
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => null); } catch (e) { /* ignora */ }
   // Funciona sem internet depois da primeira visita.
