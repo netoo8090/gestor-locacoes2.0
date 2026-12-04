@@ -276,7 +276,9 @@ function naoEncontrado(titulo) { return { titulo: titulo, html: vazioBox('Este r
 /* ================= Agenda (calendário de saídas e voltas) ================= */
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const SEMANA_EXT = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-let agMes = mesRefAtual(), agDia = null;
+let agMes = mesRefAtual(), agDia = null, agVer = 'semana', agSem = null;
+function inicioSemana(d) { return addDias(d, -new Date(d + 'T00:00:00').getDay()); }
+function diaMesCurto(d) { return Number(d.slice(8)) + ' ' + MESES[Number(d.slice(5, 7)) - 1].slice(0, 3); }
 /** Encerrada antes de sair (devolução registrada antes da retirada): não conta como saída. */
 function cancelada(l) { return !!(l.data_devolucao_real && l.data_devolucao_real < l.data_retirada); }
 function diaDeVolta(l) { return l.data_devolucao_real || l.data_devolucao_prevista; }
@@ -310,13 +312,20 @@ function linhaAgenda(l, hoje, tipo) {
 }
 function agenda(prods, locs, hoje) {
   const sel = agDia || hoje;
-  const [y, m] = agMes.split('-').map(Number);
-  const primeiro = new Date(y, m - 1, 1), nDias = new Date(y, m, 0).getDate();
+  const semana = agVer === 'semana';
+  if (!agSem) agSem = inicioSemana(sel);
+  const [y, m0] = agMes.split('-').map(Number);
+  const primeiro = new Date(y, m0 - 1, 1), nDias = new Date(y, m0, 0).getDate();
   const temEstoque = cfgJogo().ok;
+  const dias = [];
   let cel = '';
-  for (let k = 0; k < primeiro.getDay(); k++) cel += '<span class="cal-v" aria-hidden="true"></span>';
-  for (let n = 1; n <= nDias; n++) {
-    const d = agMes + '-' + pad(n);
+  if (semana) for (let k = 0; k < 7; k++) dias.push(addDias(agSem, k));
+  else {
+    for (let k = 0; k < primeiro.getDay(); k++) cel += '<span class="cal-v" aria-hidden="true"></span>';
+    for (let n = 1; n <= nDias; n++) dias.push(agMes + '-' + pad(n));
+  }
+  for (const d of dias) {
+    const n = Number(d.slice(8)), m = Number(d.slice(5, 7));
     const s = saemNo(locs, d), v = voltamNo(locs, d);
     const js = somaJogos(s), jv = somaJogos(v);
     const futuro = d >= hoje;
@@ -335,13 +344,15 @@ function agenda(prods, locs, hoje) {
       '<span class="cal-m">' + (s.length ? '<i class="m-sai">' + (js || '•') + '</i>' : '') + (v.length ? '<i class="m-volta">' + (jv || '•') + '</i>' : '') + '</span></button>';
   }
   let h = '<section class="section agenda" aria-label="Agenda"><div class="ag-head"><h2 class="sec" style="margin:0">Agenda</h2>' +
-    '<div class="ag-nav"><button class="iconbtn" data-act="agAnt" aria-label="Mês anterior">' + ic('chevronLeft', 22) + '</button>' +
-    '<span class="ag-mes">' + mesLabel(agMes) + '</span>' +
-    '<button class="iconbtn" data-act="agProx" aria-label="Próximo mês">' + ic('chevronRight', 22) + '</button></div></div>' +
+    '<div class="ag-nav"><button class="iconbtn" data-act="agAnt" aria-label="' + (semana ? 'Semana anterior' : 'Mês anterior') + '">' + ic('chevronLeft', 22) + '</button>' +
+    '<span class="ag-mes">' + (semana ? diaMesCurto(agSem) + ' – ' + diaMesCurto(addDias(agSem, 6)) : mesLabel(agMes)) + '</span>' +
+    '<button class="iconbtn" data-act="agProx" aria-label="' + (semana ? 'Próxima semana' : 'Próximo mês') + '">' + ic('chevronRight', 22) + '</button></div></div>' +
     '<div class="cal"><div class="cal-sem" aria-hidden="true">' + SEMANA.map((x) => '<span>' + x.charAt(0) + '</span>').join('') + '</div>' +
     '<div class="cal-g">' + cel + '</div>' +
     '<div class="cal-leg"><span><i class="m-sai">3</i>jogos que saem</span><span><i class="m-volta">3</i>jogos que voltam</span><span><i class="m-lot"></i>sem jogos livres</span></div></div>';
-  if (agMes !== mesRefAtual() || sel !== hoje) h += '<button class="btn btn-ghost btn-sm" data-act="agHoje" style="margin:8px auto 0;display:flex">' + ic('calendarMonthOutline', 18) + 'Voltar para hoje</button>';
+  const longe = sel !== hoje || (semana ? agSem !== inicioSemana(hoje) : agMes !== mesRefAtual());
+  h += '<div class="ag-acoes"><button class="btn btn-ghost btn-sm" data-act="agVer">' + ic('calendarMonthOutline', 18) + (semana ? 'Ver mês' : 'Ver semana') + '</button>' +
+    (longe ? '<button class="btn btn-ghost btn-sm" data-act="agHoje">' + ic('calendarToday', 18) + 'Voltar para hoje</button>' : '') + '</div>';
   h += detalheDia(prods, locs, sel, hoje) + '</section>';
   return h;
 }
@@ -391,7 +402,7 @@ function linhaRota(l, tipo, hoje, comBotao) {
   const j = jogosDe(l.itens);
   let notas = '';
   if (atrasada) notas += '<span class="ag-atr">Atrasada desde ' + fmtDM(l.data_devolucao_prevista) + '</span>';
-  if (pend > 0) notas += '<span class="ag-atr">Falta ' + money(pend) + '</span>';
+  if (pend > 0) notas += '<span class="ag-atr nw">Falta ' + money(pend).replace(/\s/g, '\u00a0') + '</span>';
   const acao = tipo === 'ent' ? 'Entregue' : 'Recolhido';
   return '<div class="ag-row rota-row' + (feito ? ' feito' : '') + '"><button class="ag-main" data-act="abrirLoc" data-id="' + esc(l.id) + '">' +
     '<span class="ag-q mono' + (j ? '' : ' ag-q0') + '">' + (j || '·') + '</span>' +
@@ -452,6 +463,7 @@ function celebrar(msg) {
 
 /* ================= Telas ================= */
 const VIEWS = {};
+function fab() { return '<button class="fab" data-act="novaLoc" aria-label="Nova locação">' + ic('plus', 30) + '</button>'; }
 
 /* Instalado = aberto pelo ícone da tela inicial. É o único jeito em que o celular guarda os dados de forma segura. */
 const CELULAR = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -484,13 +496,8 @@ VIEWS.inicio = function () {
   const resumo = R.resumoEstoque(disp);
   const comSt = locs.map((l) => Object.assign({}, l, { status: R.statusLocacao(l, hoje) }));
   const atrasadas = comSt.filter((l) => l.status === 'atrasada');
-  const aReceber = locs.reduce((s, l) => s + pendenteDe(l), 0);
-  const mes = mesRefAtual();
-  const recebido = S.pagamentos.filter((p) => String(p.data).slice(0, 7) === mes).reduce((s, p) => s + (Number(p.valor) || 0), 0);
-  const gastos = S.despesas.filter((d) => String(d.data).slice(0, 7) === mes).reduce((s, d) => s + (Number(d.valor) || 0), 0);
-  const caixa = recebido - gastos;
 
-  let h = '<div class="brand"><h1 class="sr">Batalha\'s Locações, início</h1><img src="__LOGO240__" alt="Batalha\'s Locações" width="104" height="104">' +
+  let h = '<div class="brand"><h1 class="sr">Batalha\'s Locações, início</h1><img src="__LOGO240__" alt="Batalha\'s Locações" width="56" height="56">' +
     (S === real ? '<button class="iconbtn brand-cfg" data-act="abrirBackup" aria-label="Cópia de segurança' + (copiaAtrasada() ? ' (faça uma cópia nova)' : '') + '">' + ic('cogOutline', 24) + (copiaAtrasada() ? '<i class="dot" aria-hidden="true"></i>' : '') + '</button>' : '') + '</div>';
   if (!prods.length) {
     h += '<div class="section">' + vazioBox('Cadastre suas mesas e cadeiras no Estoque para começar a controlar as locações.', 'tableFurniture',
@@ -507,8 +514,7 @@ VIEWS.inicio = function () {
     h += '<button class="alerta" data-act="verAtrasadas">' + ic('alertCircleOutline', 22) + '<span>' + (atrasadas.length === 1 ? '1 locação atrasada' : atrasadas.length + ' locações atrasadas') + '</span>' + ic('chevronRight', 22) + '</button>';
   }
   h += agenda(prods, locs, hoje);
-  h += '<div class="sheet cols" style="margin-bottom:28px"><div class="col"><div class="lbl">A receber</div><div class="mono" style="font-size:19px;margin-top:4px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '</div><div class="sub" style="font-size:12.5px">de todas as locações</div></div>' +
-    '<div class="col"><div class="lbl">Caixa do mês</div><div class="mono" style="font-size:19px;margin-top:4px;color:' + (caixa < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(caixa) + '</div><div class="sub" style="font-size:12.5px">recebido − despesas</div></div></div>';
+  h += fab();
   return { html: h };
 };
 
@@ -521,7 +527,7 @@ VIEWS.locacoes = function () {
   const FILTROS = [['todas', 'Todas'], ['atrasada', 'Atrasadas'], ['ativa', 'Ativas'], ['futura', 'Futuras'], ['concluida', 'Concluídas']];
   const lista = (filtroLoc === 'todas' ? comSt : comSt.filter((l) => l.status === filtroLoc))
     .sort((a, b) => ordem[a.status] - ordem[b.status] || a.data_retirada.localeCompare(b.data_retirada));
-  let h = '<div class="head"><h1 class="page">Locações</h1>' + btn('Nova', 'novaLoc', { sm: true, icon: 'plus' }) + '</div>';
+  let h = '<div class="head"><h1 class="page">Locações</h1></div>' + (produtos().length ? fab() : '');
   h += '<div class="chips" role="group" aria-label="Filtrar locações">' + FILTROS.map((f) => '<button class="chip" data-act="filtro" data-f="' + f[0] + '" aria-pressed="' + (filtroLoc === f[0]) + '">' + f[1] + ' <span class="mono">' + (cont[f[0]] || 0) + '</span></button>').join('') + '</div>';
   if (!lista.length) {
     const lbl = (FILTROS.find((f) => f[0] === filtroLoc) || [, ''])[1].toLowerCase();
@@ -1063,10 +1069,16 @@ const ACT = {
   abrirLoc: (d) => ir('locacao', { id: d.id }),
   novaLoc: () => ir('locacaoForm', {}),
   novaLocDia: (d) => ir('locacaoForm', { retirada: d.id }),
-  agDia: (d) => { agDia = d.d; agMes = d.d.slice(0, 7); render(); const el = document.querySelector('.dia-det'); if (el && el.getBoundingClientRect().top > window.innerHeight - 120) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-  agAnt: () => { agMes = mesAdj(agMes, -1); render(); },
-  agProx: () => { agMes = mesAdj(agMes, 1); render(); },
-  agHoje: () => { agMes = mesRefAtual(); agDia = null; render(); },
+  agDia: (d) => { agDia = d.d; agMes = d.d.slice(0, 7); agSem = inicioSemana(d.d); render(); const el = document.querySelector('.dia-det'); if (el && el.getBoundingClientRect().top > window.innerHeight - 120) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  agAnt: () => { if (agVer === 'semana') agSem = addDias(agSem, -7); else agMes = mesAdj(agMes, -1); render(); },
+  agProx: () => { if (agVer === 'semana') agSem = addDias(agSem, 7); else agMes = mesAdj(agMes, 1); render(); },
+  agHoje: () => { agMes = mesRefAtual(); agDia = null; agSem = inicioSemana(hojeISO()); render(); },
+  agVer: () => {
+    const sel = agDia || hojeISO();
+    if (agVer === 'semana') { agVer = 'mes'; agMes = (agDia || addDias(agSem, 3)).slice(0, 7); }
+    else { agVer = 'semana'; agSem = inicioSemana(agDia && agDia.slice(0, 7) === agMes ? sel : (agMes === mesRefAtual() ? hojeISO() : agMes + '-01')); }
+    render();
+  },
   copiaSeguranca: () => fazerCopia(),
   abrirBackup: () => ir('backup', {}),
   abrirInstalar: () => ir('instalar', {}),

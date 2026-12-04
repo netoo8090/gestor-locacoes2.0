@@ -14,7 +14,7 @@
 <title>Batalha's Locações</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Poppins:wght@700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Poppins:wght@700&family=Sora:wght@600;700&display=swap">
 <style>
 :root{
   /* Paleta da Batalha's Locações: amarelo da logo + preto */
@@ -23,11 +23,11 @@
   --night:#17140F;--nightSoft:rgba(255,255,255,.72);--signal:#FCB800;
   --ok:#13743F;--okSoft:#DDF1E5;--warn:#A04800;--warnSoft:#FFE5CF;
   --danger:#B3261E;--dangerSoft:#FBE3E0;--neutralSoft:#EAE7E0;
-  --fDisplay:'Sora',system-ui,sans-serif;--fText:'DM Sans',system-ui,sans-serif;--fMono:'DM Mono',ui-monospace,monospace;
+  --fDisplay:'Sora',system-ui,sans-serif;--fText:'DM Sans',system-ui,sans-serif;--fMono:'DM Sans',system-ui,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root{
-  --paper:#100F0C;--card:#1B1915;--ink:#F2EFE8;--soft:#A9A398;--line:#2F2B24;
+  --paper:#100F0C;--card:#1B1915;--ink:#F2EFE8;--soft:#C2BCB1;--line:#2F2B24;
   --primary:#FCB800;--onPrimary:#17140F;--primarySoft:#3A2D0A;--primaryInk:#FFCB4D;
   --night:#000000;--ok:#5FD393;--okSoft:#14301F;--warn:#FF9F5A;--warnSoft:#3A2410;
   --danger:#FF8A7E;--dangerSoft:#3A1D1A;--neutralSoft:#26231D;color-scheme:dark;
@@ -39,7 +39,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--primaryInk);outline-offset:2px}
 .ic{display:inline-block;vertical-align:middle;flex:none}
-.mono{font-family:var(--fMono);font-weight:500;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--fMono);font-weight:600;font-variant-numeric:tabular-nums}
 .muted{color:var(--soft)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
@@ -175,12 +175,16 @@ h2.sec{margin:0 0 10px;font:600 16px var(--fDisplay);letter-spacing:-.2px}
 .ag-row .ag-map{width:44px}
 .rota-row .ag-main{gap:10px;padding:10px}
 .rota-row .ag-q{min-width:30px;height:30px;font-size:15px}
-.rota-notas span{white-space:nowrap}
+.rota-notas .nw{white-space:nowrap}
 html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+.fab{position:fixed;z-index:6;right:max(16px, calc(50vw - 264px));bottom:calc(84px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:30px;border:0;display:grid;place-items:center;background:var(--primary);color:var(--onPrimary);box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.fab:active{transform:scale(.94)}
+main:has(.fab){padding-bottom:76px}
+.ag-acoes{display:flex;justify-content:center;gap:8px;margin-top:8px}
 .ag-vazio{margin:4px 0 14px;color:var(--soft);font-size:14.5px}
 .backup p{font-size:14.5px}
 .brand{position:relative}
-.brand-cfg{position:absolute;top:0;right:-10px;color:var(--soft)}
+.brand-cfg{position:relative;margin-right:-8px;color:var(--soft)}
 .brand-cfg .dot{position:absolute;top:9px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--primary);border:2px solid var(--paper)}
 .backup.atr{border-color:var(--warn);background:var(--warnSoft)}
 .backup.atr .btn-outline{background:var(--card)}
@@ -293,8 +297,8 @@ nav.tabs button{flex:1;min-height:64px;border:0;background:none;display:flex;fle
 nav.tabs button[aria-current="page"]{color:var(--ink)}
 .tabico{display:grid;place-items:center;width:56px;height:30px;border-radius:15px}
 nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var(--onPrimary)}
-.brand{display:flex;align-items:center;justify-content:center;margin-bottom:18px}
-.brand img{width:104px;height:104px;flex:none}
+.brand{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.brand img{width:56px;height:56px;flex:none}
 .recibo-wrap{background:var(--neutralSoft);border-radius:12px;padding:16px;display:flex;flex-direction:column;align-items:center}
 .recibo-wrap img{display:block;width:100%;max-width:360px;height:auto;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .recibo-wrap img:not([src]){display:none}
