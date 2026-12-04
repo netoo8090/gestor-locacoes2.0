@@ -527,7 +527,7 @@ VIEWS.locacao = function (p) {
   h += '<div class="sheet" style="margin-bottom:16px">' + linha('Valor total', money(l.valor_total), { mono: 1, forte: 1 }) + linha('Já pago', money(l.valor_pago), { mono: 1 }) +
     linha(pend > 0 ? 'Falta pagar' : 'Situação', pend > 0 ? money(pend) : 'Quitado', { mono: pend > 0, forte: 1, cor: pend > 0 ? 'var(--danger)' : 'var(--ok)' }) + '</div>';
   h += '<div class="stack" style="margin-bottom:24px">' +
-    (st !== 'concluida' ? btn('Marcar como recolhido', 'devolver', { icon: 'checkCircleOutline', id: l.id }) : '') +
+    (st !== 'concluida' ? btn('Recolhido', 'devolver', { icon: 'checkCircleOutline', id: l.id }) : '') +
     (pend > 0 ? btn('Registrar pagamento', 'pagar', { icon: 'cashPlus', id: l.id, cls: st !== 'concluida' ? 'btn-outline' : 'btn-primary' }) : '') +
     btn('Gerar recibo', 'gerarRecibo', { icon: 'receiptTextOutline', id: l.id, cls: 'btn-outline' }) + '</div>';
   const jg = jogosDe(l.itens);
