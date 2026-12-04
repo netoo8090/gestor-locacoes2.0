@@ -170,6 +170,7 @@ h2.sec{margin:0 0 10px;font:600 16px var(--fDisplay);letter-spacing:-.2px}
 .salvo-box{display:flex;flex-direction:column;align-items:center;gap:6px;padding:24px 34px;border-radius:20px;background:var(--primary);color:var(--onPrimary);font:600 18px var(--fDisplay);transform:scale(.7);transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
 #salvo.on .salvo-box{transform:scale(1)}
 @media (prefers-reduced-motion:reduce){.salvo-box,#salvo{transition:none}.salvo-box{transform:none}}
+.ag-main>.grow{min-width:0;overflow:hidden}
 .ag-vazio{margin:4px 0 14px;color:var(--soft);font-size:14.5px}
 .backup p{font-size:14.5px}
 .brand{position:relative}
@@ -494,12 +495,12 @@ function mesAdj(ref, delta) { const [y, m] = ref.split('-').map(Number); const d
 function mesLabel(ref) { const [y, m] = ref.split('-').map(Number); const n = MESES[m - 1]; return n.charAt(0).toUpperCase() + n.slice(1) + ' ' + y; }
 
 function descreverPrazo(l, st, hoje) {
-  if (st === 'concluida') return 'Devolvida em ' + fmtBR(l.data_devolucao_real);
+  if (st === 'concluida') return 'Retirada em ' + fmtBR(l.data_devolucao_real);
   if (st === 'atrasada') return 'Atrasada há ' + umDia(diasEntre(l.data_devolucao_prevista, hoje));
-  if (st === 'futura') { const n = diasEntre(hoje, l.data_retirada); return n === 1 ? 'Retira amanhã' : 'Retira em ' + umDia(n); }
+  if (st === 'futura') { const n = diasEntre(hoje, l.data_retirada); return n === 1 ? 'Entrega amanhã' : 'Entrega em ' + umDia(n); }
   const n = diasEntre(hoje, l.data_devolucao_prevista);
-  if (n === 0) return 'Devolve hoje';
-  return n === 1 ? 'Devolve amanhã' : 'Devolve em ' + umDia(n);
+  if (n === 0) return 'Retirada hoje';
+  return n === 1 ? 'Retirada amanhã' : 'Retirada em ' + umDia(n);
 }
 
 /* ================= Dados ================= */
@@ -991,7 +992,7 @@ VIEWS.locacao = function (p) {
   h += '<div class="sheet" style="margin-bottom:16px">' + linha('Valor total', money(l.valor_total), { mono: 1, forte: 1 }) + linha('Já pago', money(l.valor_pago), { mono: 1 }) +
     linha(pend > 0 ? 'Falta pagar' : 'Situação', pend > 0 ? money(pend) : 'Quitado', { mono: pend > 0, forte: 1, cor: pend > 0 ? 'var(--danger)' : 'var(--ok)' }) + '<\/div>';
   h += '<div class="stack" style="margin-bottom:24px">' +
-    (st !== 'concluida' ? btn('Marcar como devolvida', 'devolver', { icon: 'checkCircleOutline', id: l.id }) : '') +
+    (st !== 'concluida' ? btn('Marcar como retirada', 'devolver', { icon: 'checkCircleOutline', id: l.id }) : '') +
     (pend > 0 ? btn('Registrar pagamento', 'pagar', { icon: 'cashPlus', id: l.id, cls: st !== 'concluida' ? 'btn-outline' : 'btn-primary' }) : '') +
     btn('Gerar recibo', 'gerarRecibo', { icon: 'receiptTextOutline', id: l.id, cls: 'btn-outline' }) + '<\/div>';
   const jg = jogosDe(l.itens);
@@ -999,8 +1000,8 @@ VIEWS.locacao = function (p) {
     (jg ? '<div class="srow compact"><span class="mono" style="font-size:17px;min-width:40px">' + jg + '<\/span><span class="grow"><span style="font-size:15.5px">' + (jg === 1 ? 'Jogo completo' : 'Jogos completos') + '<\/span><span class="sub" style="display:block">' + jg + ' mesa' + (jg > 1 ? 's' : '') + ' + ' + (jg * R.CADEIRAS_POR_JOGO) + ' cadeiras<\/span><\/span><\/div>' : '') +
     avulsosDe(l.itens).map((i) => '<div class="srow compact"><span class="mono" style="font-size:17px;min-width:40px">' + esc(i.quantidade) + '<\/span><span style="font-size:15.5px">' + esc(i.produto_nome) + '<\/span><\/div>').join('') + '<\/div>';
   h += '<h2 class="sec">Período e cálculo<\/h2><div class="sheet" style="margin-bottom:20px">' +
-    linha('Entrega', fmtBR(l.data_retirada), { mono: 1 }) + (l.entregue_em ? linha('Entregue em', fmtBR(l.entregue_em), { mono: 1 }) : '') + linha('Devolução prevista', fmtBR(l.data_devolucao_prevista), { mono: 1 }) +
-    (l.data_devolucao_real ? linha('Devolvida em', fmtBR(l.data_devolucao_real), { mono: 1 }) : '') +
+    linha('Entrega', fmtBR(l.data_retirada), { mono: 1 }) + (l.entregue_em ? linha('Entregue em', fmtBR(l.entregue_em), { mono: 1 }) : '') + linha('Retirada prevista', fmtBR(l.data_devolucao_prevista), { mono: 1 }) +
+    (l.data_devolucao_real ? linha('Retirada em', fmtBR(l.data_devolucao_real), { mono: 1 }) : '') +
     linha('Período', l.dias + ' diária' + (l.dias > 1 ? 's' : '')) + linha('Valor base', money(l.valor_base), { mono: 1 }) + linha('Acréscimo por período', l.percentual_acrescimo + '%', { mono: 1 }) + '<\/div>';
   if (l.endereco) {
     h += '<h2 class="sec">Endereço do evento<\/h2>' + enderecoLink(l.endereco) + '<div style="height:20px"><\/div>';
@@ -1037,7 +1038,7 @@ function dadosRecibo(l) {
 function textoRecibo(r) {
   const L = ['*' + EMPRESA + '*', 'Recibo nº ' + r.numero, '', 'Cliente: ' + r.cliente];
   if (r.end) L.push('Endereço: ' + r.end);
-  L.push('Entrega: ' + r.retirada, 'Devolução: ' + r.devolucao, 'Período: ' + r.periodo, '');
+  L.push('Entrega: ' + r.retirada, 'Retirada: ' + r.devolucao, 'Período: ' + r.periodo, '');
   r.linhas.forEach((x) => L.push(x.txt + (x.sub ? ' (' + x.sub + ')' : '') + (x.valor != null ? ' — ' + money(x.valor) : '')));
   if (r.acrescimo) L.push(r.acrescimo.txt + ' — ' + money(r.acrescimo.valor));
   L.push('', '*Valor total: ' + money(r.total) + '*', '', EMPRESA, 'Emitido em ' + r.emitido);
@@ -1091,7 +1092,7 @@ function desenharRecibo(r) {
     if (r.tel) { y += 19; texto(r.tel, P, '400', 13.5, '#6B665C'); }
     if (r.end) quebrar(r.end, '400', 13.5, W - 2 * P).forEach((ln) => { y += 19; texto(ln, P, '400', 13.5, '#6B665C'); });
     tracejado(); y -= 6;
-    par('Entrega', r.retirada); par('Devolução', r.devolucao); par('Período', r.periodo);
+    par('Entrega', r.retirada); par('Retirada', r.devolucao); par('Período', r.periodo);
     tracejado(); y -= 6;
     r.linhas.forEach((x) => { par(x.txt, x.valor != null ? money(x.valor) : null); if (x.sub) { y += 16; texto(x.sub, P, '400', 12, '#6B665C'); } });
     if (r.acrescimo) par(r.acrescimo.txt, money(r.acrescimo.valor), { cor: '#6B665C' });
@@ -1200,7 +1201,7 @@ function derivados(fs) {
   set('#f-dias', dias ? dias + ' diária' + (dias > 1 ? 's' : '') : '—');
   set('#f-pct', pct + '%');
   set('#f-total', money(total));
-  set('#f-dataerro', ret && dev && dev < ret ? 'A devolução não pode ser antes da entrega.' : '');
+  set('#f-dataerro', ret && dev && dev < ret ? 'A retirada não pode ser antes da entrega.' : '');
   const dispo = datasOk ? R.disponibilidadeProdutos(prods, locacoes(), ret, dev, hojeISO(), fs.id || undefined) : [];
   const uso = {}; // quanto o próprio pedido já usa de cada produto
   expandirItens(fs).forEach((i) => { uso[i.produto_id] = (uso[i.produto_id] || 0) + i.quantidade; });
@@ -1231,7 +1232,7 @@ function derivados(fs) {
   if (cj.ok && j) partes.push(nJogos(j));
   prods.forEach((p) => { const n = qtdDe(p.id); if (n) partes.push(n + 'x ' + p.nome); });
   set('#f-resumo', partes.length ? partes.join(' · ') : 'Nada escolhido ainda');
-  if (!datasOk) set('#f-dispaviso', 'Escolha a data de devolução para ver quanto está livre.'); else set('#f-dispaviso', '');
+  if (!datasOk) set('#f-dispaviso', 'Escolha a data de retirada para ver quanto está livre.'); else set('#f-dispaviso', '');
   const ml = $('#f-maps');
   if (ml) { const end = fs.endereco.trim(); ml.hidden = !end; if (end) ml.href = mapsUrl(end); }
 }
@@ -1250,7 +1251,7 @@ VIEWS.locacaoForm = function (p) {
     '<label class="field"><span>Endereço do evento<\/span><input class="input" data-f="endereco" placeholder="Rua, número, bairro, cidade" value="' + esc(fs.endereco) + '"><\/label>' +
     '<a class="link" id="f-maps" target="_blank" rel="noopener" href="#" hidden style="margin:-8px 0 14px">' + ic('mapMarkerOutline', 18) + 'Ver no ' + MAPAS + '<\/a>' +
     '<div class="two"><label class="field"><span>Entrega<\/span><input class="input" type="date" data-f="retirada" value="' + esc(fs.retirada) + '"><\/label>' +
-    '<label class="field"><span>Devolução prevista<\/span><input class="input" type="date" data-f="devolucao" value="' + esc(fs.devolucao) + '"><\/label><\/div>' +
+    '<label class="field"><span>Retirada prevista<\/span><input class="input" type="date" data-f="devolucao" value="' + esc(fs.devolucao) + '"><\/label><\/div>' +
     '<p class="erro" id="f-dataerro" role="alert"><\/p>' +
     '<div class="field"><span class="flabel">O que vai ser alugado<\/span><p class="hint" id="f-dispaviso" style="margin:-2px 0 8px"><\/p>' +
     '<div class="sheet">' + escolhaHtml(fs) + '<div class="pick-total"><span class="muted">Escolhido<\/span><span id="f-resumo">Nada escolhido ainda<\/span><\/div><\/div><\/div>' +
@@ -1276,8 +1277,8 @@ async function salvarLocacao(forcar) {
   const itensFinal = expandirItens(fs);
   if (!itensFinal.length) return erro('Digite a quantidade de pelo menos um item em “O que vai ser alugado”.');
   if (!fs.retirada) return erro('Informe a data de retirada.');
-  if (!fs.devolucao) return erro('Informe a data de devolução prevista.');
-  if (fs.devolucao < fs.retirada) return erro('A devolução não pode ser antes da entrega.');
+  if (!fs.devolucao) return erro('Informe a data de retirada prevista.');
+  if (fs.devolucao < fs.retirada) return erro('A retirada não pode ser antes da entrega.');
   erro('');
   const prods = produtos();
   if (!forcar) {
@@ -1543,8 +1544,8 @@ const ACT = {
   entrarDemo: () => { demo = dadosExemplo(); S = demo; setTab('inicio'); toast('Dados de exemplo carregados. Nada é salvo.'); },
   sairDemo: () => { demo = null; S = real; setTab('inicio'); },
 
-  devolver: (d) => dialogo({ titulo: 'Marcar como devolvida', texto: 'Isso libera os itens no estoque a partir de hoje.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
-    const l = S.locacoes.find((x) => x.id === d.id); await put('locacoes', Object.assign({}, l, { data_devolucao_real: hojeISO() })); render(); toast('Locação marcada como devolvida'); }) }] }),
+  devolver: (d) => dialogo({ titulo: 'Marcar como retirada', texto: 'Os itens voltam para o estoque a partir de hoje.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
+    const l = S.locacoes.find((x) => x.id === d.id); await put('locacoes', Object.assign({}, l, { data_devolucao_real: hojeISO() })); render(); toast('Locação marcada como retirada'); }) }] }),
   reabrir: (d) => dialogo({ titulo: 'Reabrir locação', texto: 'Isso volta a considerar os itens como comprometidos.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
     const l = S.locacoes.find((x) => x.id === d.id); await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); toast('Locação reaberta'); }) }] }),
   excluirLoc: (d) => dialogo({ titulo: 'Excluir locação', texto: 'Os pagamentos desta locação também serão apagados. Essa ação não pode ser desfeita.', botoes: [{ label: 'Cancelar' }, { label: 'Excluir', cls: 'btn-danger', acao: () => tentar(async () => {
