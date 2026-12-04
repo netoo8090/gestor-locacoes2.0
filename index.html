@@ -149,7 +149,7 @@ h2.sec{margin:0 0 10px;font:600 16px var(--fDisplay);letter-spacing:-.2px}
 .rota-vazia{margin:0 0 6px;padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--soft);font-size:14.5px}
 .rota-row{background:var(--card)}
 .rota-notas{display:flex;flex-wrap:wrap;gap:2px 10px}
-.rota-btn{flex:none;min-width:104px;display:flex;align-items:center;justify-content:center;gap:4px;border:0;border-left:1px solid var(--line);background:none;color:var(--primaryInk);font-weight:600;font-size:14px;padding:0 10px}
+.rota-btn{flex:none;width:94px;display:flex;align-items:center;justify-content:center;gap:4px;border:0;border-left:1px solid var(--line);background:none;color:var(--primaryInk);font-weight:600;font-size:13.5px;padding:0 6px}
 .rota-row.feito .ag-nome,.rota-row.feito .ag-sub{text-decoration:line-through;color:var(--soft)}
 .rota-row.feito .ag-q{background:var(--neutralSoft);color:var(--soft)}
 .rota-row.feito .rota-btn{background:var(--okSoft);color:var(--ok)}
@@ -171,6 +171,12 @@ h2.sec{margin:0 0 10px;font:600 16px var(--fDisplay);letter-spacing:-.2px}
 #salvo.on .salvo-box{transform:scale(1)}
 @media (prefers-reduced-motion:reduce){.salvo-box,#salvo{transition:none}.salvo-box{transform:none}}
 .ag-main>.grow{min-width:0;overflow:hidden}
+.ag-wa{color:var(--ok)}
+.ag-row .ag-map{width:44px}
+.rota-row .ag-main{gap:10px;padding:10px}
+.rota-row .ag-q{min-width:30px;height:30px;font-size:15px}
+.rota-notas span{white-space:nowrap}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 .ag-vazio{margin:4px 0 14px;color:var(--soft);font-size:14.5px}
 .backup p{font-size:14.5px}
 .brand{position:relative}
@@ -858,8 +864,18 @@ function linhaRota(l, tipo, hoje, comBotao) {
     '<span class="ag-q mono' + (j ? '' : ' ag-q0') + '">' + (j || '·') + '<\/span>' +
     '<span class="grow"><span class="ag-nome">' + esc(l.cliente_nome) + '<\/span><span class="ag-sub">' + esc(l.endereco || itensResumo(l.itens)) + '<\/span>' +
     (notas ? '<span class="ag-nota rota-notas">' + notas + '<\/span>' : '') + '<\/span><\/button>' +
+    (l.cliente_telefone ? '<a class="ag-map ag-wa" target="_blank" rel="noopener" data-act="waRota" data-id="' + esc(l.id) + '" data-tipo="' + tipo + '" href="' + esc(waLink(l.cliente_telefone, msgRota(l, tipo))) + '" aria-label="Avisar ' + esc(l.cliente_nome) + ' no WhatsApp que você está indo ' + (tipo === 'ent' ? 'entregar' : 'recolher') + '">' + ic('whatsapp', 22) + '<\/a>' : '') +
     (l.endereco ? '<a class="ag-map" target="_blank" rel="noopener" href="' + esc(mapsUrl(l.endereco)) + '" aria-label="Abrir endereço de ' + esc(l.cliente_nome) + ' no ' + MAPAS + '">' + ic('mapMarkerOutline', 22) + '<\/a>' : '') +
     (comBotao ? '<button class="rota-btn" data-act="' + (tipo === 'ent' ? 'marcarEntregue' : 'marcarRecolhido') + '" data-id="' + esc(l.id) + '" aria-pressed="' + feito + '" aria-label="' + acao + ': ' + esc(l.cliente_nome) + '">' + (feito ? ic('check', 18) : '') + acao + '<\/button>' : '') + '<\/div>';
+}
+/** Mensagens prontas do botão de WhatsApp da rota. Só o primeiro nome, e a saudação muda com a hora. */
+function saudacao() { const h = new Date().getHours(); return h < 12 ? 'bom dia' : h < 18 ? 'boa tarde' : 'boa noite'; }
+function primeiroNome(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+function msgRota(l, tipo) {
+  const n = primeiroNome(l.cliente_nome), oi = 'Olá' + (n ? ', ' + n : '');
+  return tipo === 'ent'
+    ? oi + ', tudo bem? Estou saindo agora para entregar os jogos de mesas. Chego em breve!'
+    : oi + ', ' + saudacao() + '! Tudo bem? Estou indo agora recolher os jogos de mesas. Chego em breve!';
 }
 function contaRota(r) {
   const p = [];
@@ -1518,6 +1534,7 @@ const ACT = {
   copiaSeguranca: () => fazerCopia(),
   abrirBackup: () => ir('backup', {}),
   abrirInstalar: () => ir('instalar', {}),
+  waRota: (d, el) => { const l = S.locacoes.find((x) => x.id === d.id); if (l && el) el.href = waLink(l.cliente_telefone, msgRota(l, d.tipo)); return true; },
   marcarEntregue: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     const feito = !l.entregue_em;
@@ -1634,7 +1651,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.closest('#dlg')) return;
   const fn = ACT[el.dataset.act];
-  if (fn) { e.preventDefault(); fn(el.dataset, el); }
+  if (fn && fn(el.dataset, el) !== true) e.preventDefault(); // true = deixa o link abrir
 });
 function aoDigitar(e) {
   const el = e.target, a = atual(), fs = a.params && a.params.fs;

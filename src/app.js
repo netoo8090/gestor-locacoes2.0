@@ -393,8 +393,18 @@ function linhaRota(l, tipo, hoje, comBotao) {
     '<span class="ag-q mono' + (j ? '' : ' ag-q0') + '">' + (j || '·') + '</span>' +
     '<span class="grow"><span class="ag-nome">' + esc(l.cliente_nome) + '</span><span class="ag-sub">' + esc(l.endereco || itensResumo(l.itens)) + '</span>' +
     (notas ? '<span class="ag-nota rota-notas">' + notas + '</span>' : '') + '</span></button>' +
+    (l.cliente_telefone ? '<a class="ag-map ag-wa" target="_blank" rel="noopener" data-act="waRota" data-id="' + esc(l.id) + '" data-tipo="' + tipo + '" href="' + esc(waLink(l.cliente_telefone, msgRota(l, tipo))) + '" aria-label="Avisar ' + esc(l.cliente_nome) + ' no WhatsApp que você está indo ' + (tipo === 'ent' ? 'entregar' : 'recolher') + '">' + ic('whatsapp', 22) + '</a>' : '') +
     (l.endereco ? '<a class="ag-map" target="_blank" rel="noopener" href="' + esc(mapsUrl(l.endereco)) + '" aria-label="Abrir endereço de ' + esc(l.cliente_nome) + ' no ' + MAPAS + '">' + ic('mapMarkerOutline', 22) + '</a>' : '') +
     (comBotao ? '<button class="rota-btn" data-act="' + (tipo === 'ent' ? 'marcarEntregue' : 'marcarRecolhido') + '" data-id="' + esc(l.id) + '" aria-pressed="' + feito + '" aria-label="' + acao + ': ' + esc(l.cliente_nome) + '">' + (feito ? ic('check', 18) : '') + acao + '</button>' : '') + '</div>';
+}
+/** Mensagens prontas do botão de WhatsApp da rota. Só o primeiro nome, e a saudação muda com a hora. */
+function saudacao() { const h = new Date().getHours(); return h < 12 ? 'bom dia' : h < 18 ? 'boa tarde' : 'boa noite'; }
+function primeiroNome(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+function msgRota(l, tipo) {
+  const n = primeiroNome(l.cliente_nome), oi = 'Olá' + (n ? ', ' + n : '');
+  return tipo === 'ent'
+    ? oi + ', tudo bem? Estou saindo agora para entregar os jogos de mesas. Chego em breve!'
+    : oi + ', ' + saudacao() + '! Tudo bem? Estou indo agora recolher os jogos de mesas. Chego em breve!';
 }
 function contaRota(r) {
   const p = [];
@@ -1053,6 +1063,7 @@ const ACT = {
   copiaSeguranca: () => fazerCopia(),
   abrirBackup: () => ir('backup', {}),
   abrirInstalar: () => ir('instalar', {}),
+  waRota: (d, el) => { const l = S.locacoes.find((x) => x.id === d.id); if (l && el) el.href = waLink(l.cliente_telefone, msgRota(l, d.tipo)); return true; },
   marcarEntregue: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     const feito = !l.entregue_em;
@@ -1169,7 +1180,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.closest('#dlg')) return;
   const fn = ACT[el.dataset.act];
-  if (fn) { e.preventDefault(); fn(el.dataset, el); }
+  if (fn && fn(el.dataset, el) !== true) e.preventDefault(); // true = deixa o link abrir
 });
 function aoDigitar(e) {
   const el = e.target, a = atual(), fs = a.params && a.params.fs;
