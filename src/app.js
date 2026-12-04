@@ -378,6 +378,10 @@ function rotaDe(locs, d, hoje) {
   const rec = voltamNo(locs, d);
   if (d === hoje) locs.forEach((l) => { if (!rec.includes(l) && R.statusLocacao(l, hoje) === 'atrasada') rec.push(l); });
   rec.sort(nome);
+  // O que já foi feito desce para o fim da lista.
+  const ordem = (feito) => (a, b) => (feito(a) - feito(b));
+  ent.sort(ordem((l) => (l.entregue_em ? 1 : 0)));
+  rec.sort(ordem((l) => (l.data_devolucao_real ? 1 : 0)));
   return { ent: ent, rec: rec };
 }
 function linhaRota(l, tipo, hoje, comBotao) {
@@ -393,23 +397,26 @@ function linhaRota(l, tipo, hoje, comBotao) {
     '<span class="ag-q mono' + (j ? '' : ' ag-q0') + '">' + (j || '·') + '</span>' +
     '<span class="grow"><span class="ag-nome">' + esc(l.cliente_nome) + '</span><span class="ag-sub">' + esc(l.endereco || itensResumo(l.itens)) + '</span>' +
     (notas ? '<span class="ag-nota rota-notas">' + notas + '</span>' : '') + '</span></button>' +
-    (l.cliente_telefone ? '<a class="ag-map ag-wa" target="_blank" rel="noopener" data-act="waRota" data-id="' + esc(l.id) + '" data-tipo="' + tipo + '" href="' + esc(waLink(l.cliente_telefone, msgRota(l, tipo))) + '" aria-label="Avisar ' + esc(l.cliente_nome) + ' no WhatsApp que você está indo ' + (tipo === 'ent' ? 'entregar' : 'recolher') + '">' + ic('whatsapp', 22) + '</a>' : '') +
+    (l.cliente_telefone ? '<a class="ag-map ag-wa" target="_blank" rel="noopener" data-act="waRota" data-id="' + esc(l.id) + '" data-tipo="' + tipo + '"' + (comBotao ? '' : ' data-vespera="1"') + ' href="' + esc(waLink(l.cliente_telefone, msgRota(l, tipo, !comBotao))) + '" aria-label="' + (comBotao ? 'Avisar ' + esc(l.cliente_nome) + ' no WhatsApp que você está indo ' + (tipo === 'ent' ? 'entregar' : 'recolher') : 'Confirmar com ' + esc(l.cliente_nome) + ' no WhatsApp ' + (tipo === 'ent' ? 'a entrega' : 'o recolhimento') + ' de amanhã') + '">' + ic('whatsapp', 22) + '</a>' : '') +
     (l.endereco ? '<a class="ag-map" target="_blank" rel="noopener" href="' + esc(mapsUrl(l.endereco)) + '" aria-label="Abrir endereço de ' + esc(l.cliente_nome) + ' no ' + MAPAS + '">' + ic('mapMarkerOutline', 22) + '</a>' : '') +
     (comBotao ? '<button class="rota-btn" data-act="' + (tipo === 'ent' ? 'marcarEntregue' : 'marcarRecolhido') + '" data-id="' + esc(l.id) + '" aria-pressed="' + feito + '" aria-label="' + acao + ': ' + esc(l.cliente_nome) + '">' + (feito ? ic('check', 18) : '') + acao + '</button>' : '') + '</div>';
 }
 /** Mensagens prontas do botão de WhatsApp da rota. Só o primeiro nome, e a saudação muda com a hora. */
 function saudacao() { const h = new Date().getHours(); return h < 12 ? 'bom dia' : h < 18 ? 'boa tarde' : 'boa noite'; }
 function primeiroNome(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
-function msgRota(l, tipo) {
+function msgRota(l, tipo, vespera) {
   const n = primeiroNome(l.cliente_nome), oi = 'Olá' + (n ? ', ' + n : '');
+  if (vespera) return tipo === 'ent'
+    ? oi + ', ' + saudacao() + '! Tudo bem? Passando para confirmar a entrega dos jogos de mesas amanhã. Tudo certo por aí?'
+    : oi + ', ' + saudacao() + '! Tudo bem? Passando para avisar que amanhã vou recolher os jogos de mesas. Tudo certo?';
   return tipo === 'ent'
     ? oi + ', tudo bem? Estou saindo agora para entregar os jogos de mesas. Chego em breve!'
     : oi + ', ' + saudacao() + '! Tudo bem? Estou indo agora recolher os jogos de mesas. Chego em breve!';
 }
 function contaRota(r) {
   const p = [];
-  if (r.ent.length) p.push(r.ent.length === 1 ? '1 entrega' : r.ent.length + ' entregas');
-  if (r.rec.length) p.push(r.rec.length === 1 ? '1 recolhimento' : r.rec.length + ' recolhimentos');
+  if (r.ent.length) p.push(r.ent.length === 1 ? '1 Entrega' : r.ent.length + ' Entregas');
+  if (r.rec.length) p.push(r.rec.length === 1 ? '1 Recolhimento' : r.rec.length + ' Recolhimentos');
   return p.join(', ');
 }
 function rotaHoje(locs, hoje) {
@@ -960,9 +967,10 @@ VIEWS.clientes = function () {
   h += '<div class="sheet">' + cs.map((c) => {
     const lc = locs.filter((l) => norm(l.cliente_nome) === norm(c.nome));
     const pend = lc.reduce((s, l) => s + pendenteDe(l), 0);
-    return '<button class="srow" data-act="abrirCliente" data-id="' + esc(c.id) + '"><div class="grow"><div class="title ellipsis">' + esc(c.nome) + '</div><div class="sub ellipsis">' + (c.telefone ? esc(fmtTel(c.telefone)) + ' · ' : '') + lc.length + ' locaç' + (lc.length === 1 ? 'ão' : 'ões') + '</div></div>' +
+    return '<div class="crow"><button class="srow" data-act="abrirCliente" data-id="' + esc(c.id) + '"><div class="grow"><div class="title ellipsis">' + esc(c.nome) + '</div><div class="sub ellipsis">' + (c.telefone ? esc(fmtTel(c.telefone)) + ' · ' : '') + lc.length + ' locaç' + (lc.length === 1 ? 'ão' : 'ões') + '</div></div>' +
       (pend > 0 ? '<div style="text-align:right"><div class="mono c-danger" style="font-size:14.5px">' + money(pend) + '</div><div class="c-danger" style="font-size:12.5px">em aberto</div></div>' : '') +
-      '<span class="muted">' + ic('chevronRight', 22) + '</span></button>';
+      '<span class="muted">' + ic('chevronRight', 22) + '</span></button>' +
+      (c.telefone ? '<a class="crow-wa" target="_blank" rel="noopener" href="' + esc(waLink(c.telefone)) + '" aria-label="Abrir conversa com ' + esc(c.nome) + ' no WhatsApp">' + ic('whatsapp', 24) + '</a>' : (S.clientes.some((x) => x.telefone) ? '<span class="crow-wa" aria-hidden="true"></span>' : '')) + '</div>';
   }).join('') + '</div>';
   return { html: h };
 };
@@ -1063,7 +1071,7 @@ const ACT = {
   copiaSeguranca: () => fazerCopia(),
   abrirBackup: () => ir('backup', {}),
   abrirInstalar: () => ir('instalar', {}),
-  waRota: (d, el) => { const l = S.locacoes.find((x) => x.id === d.id); if (l && el) el.href = waLink(l.cliente_telefone, msgRota(l, d.tipo)); return true; },
+  waRota: (d, el) => { const l = S.locacoes.find((x) => x.id === d.id); if (l && el) el.href = waLink(l.cliente_telefone, msgRota(l, d.tipo, !!d.vespera)); return true; },
   marcarEntregue: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     const feito = !l.entregue_em;

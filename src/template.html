@@ -194,7 +194,10 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 .col+.col{border-left:1px solid var(--line)}
 .lbl{font-weight:500;font-size:13px;color:var(--soft)}
 .srow{display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 14px;width:100%;background:none;border:0;text-align:left}
-.srow+.srow{border-top:1px solid var(--line)}
+.srow+.srow,.crow+.crow{border-top:1px solid var(--line)}
+.crow{display:flex;align-items:stretch}
+.crow .srow{flex:1;min-width:0}
+.crow-wa{flex:none;width:56px;display:grid;place-items:center;border-left:1px solid var(--line);color:var(--ok)}
 .srow.compact{min-height:48px;padding:10px 14px}
 .srow .grow{flex:1;min-width:0}
 .title{font-weight:600;font-size:16px}
