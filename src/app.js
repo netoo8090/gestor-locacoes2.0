@@ -371,6 +371,68 @@ function detalheDia(prods, locs, d, hoje) {
   return h + '</div>';
 }
 
+/* ================= Rota do dia (entregas e recolhimentos) ================= */
+function rotaDe(locs, d, hoje) {
+  const nome = (a, b) => String(a.cliente_nome).localeCompare(String(b.cliente_nome));
+  const ent = saemNo(locs, d).sort(nome);
+  const rec = voltamNo(locs, d);
+  if (d === hoje) locs.forEach((l) => { if (!rec.includes(l) && R.statusLocacao(l, hoje) === 'atrasada') rec.push(l); });
+  rec.sort(nome);
+  return { ent: ent, rec: rec };
+}
+function linhaRota(l, tipo, hoje, comBotao) {
+  const pend = pendenteDe(l);
+  const feito = tipo === 'ent' ? !!l.entregue_em : !!l.data_devolucao_real;
+  const atrasada = tipo === 'rec' && !feito && R.statusLocacao(l, hoje) === 'atrasada';
+  const j = jogosDe(l.itens);
+  let notas = '';
+  if (atrasada) notas += '<span class="ag-atr">Atrasada desde ' + fmtDM(l.data_devolucao_prevista) + '</span>';
+  if (pend > 0) notas += '<span class="ag-atr">Falta ' + money(pend) + '</span>';
+  const acao = tipo === 'ent' ? 'Entregue' : 'Recolhido';
+  return '<div class="ag-row rota-row' + (feito ? ' feito' : '') + '"><button class="ag-main" data-act="abrirLoc" data-id="' + esc(l.id) + '">' +
+    '<span class="ag-q mono' + (j ? '' : ' ag-q0') + '">' + (j || '·') + '</span>' +
+    '<span class="grow"><span class="ag-nome">' + esc(l.cliente_nome) + '</span><span class="ag-sub">' + esc(l.endereco || itensResumo(l.itens)) + '</span>' +
+    (notas ? '<span class="ag-nota rota-notas">' + notas + '</span>' : '') + '</span></button>' +
+    (l.endereco ? '<a class="ag-map" target="_blank" rel="noopener" href="' + esc(mapsUrl(l.endereco)) + '" aria-label="Abrir endereço de ' + esc(l.cliente_nome) + ' no ' + MAPAS + '">' + ic('mapMarkerOutline', 22) + '</a>' : '') +
+    (comBotao ? '<button class="rota-btn" data-act="' + (tipo === 'ent' ? 'marcarEntregue' : 'marcarRecolhido') + '" data-id="' + esc(l.id) + '" aria-pressed="' + feito + '" aria-label="' + acao + ': ' + esc(l.cliente_nome) + '">' + (feito ? ic('check', 18) : '') + acao + '</button>' : '') + '</div>';
+}
+function contaRota(r) {
+  const p = [];
+  if (r.ent.length) p.push(r.ent.length === 1 ? '1 entrega' : r.ent.length + ' entregas');
+  if (r.rec.length) p.push(r.rec.length === 1 ? '1 recolhimento' : r.rec.length + ' recolhimentos');
+  return p.join(', ');
+}
+function rotaHoje(locs, hoje) {
+  const r = rotaDe(locs, hoje, hoje);
+  const total = r.ent.length + r.rec.length;
+  const feitos = r.ent.filter((l) => l.entregue_em).length + r.rec.filter((l) => l.data_devolucao_real).length;
+  const dt = new Date(hoje + 'T00:00:00');
+  let h = '<section class="rota" aria-label="Rota de hoje"><div class="rota-head"><h2 class="rota-tit">Rota de hoje</h2><span class="muted">' + SEMANA_EXT[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()] + '</span></div>';
+  if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.</p>';
+  else {
+    h += '<div class="rota-prog" role="status"><b class="mono">' + feitos + '</b> de ' + total + ' feitos</div>';
+    if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar</div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
+    if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher</div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
+  }
+  const am = addDias(hoje, 1), ra = rotaDe(locs, am, hoje);
+  if (ra.ent.length + ra.rec.length) {
+    h += '<details class="amanha"><summary><span><b>Amanhã:</b> ' + contaRota(ra) + '</span>' + ic('chevronDown', 20) + '</summary>' +
+      (ra.ent.length ? '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar</div>' + ra.ent.map((l) => linhaRota(l, 'ent', hoje, false)).join('') : '') +
+      (ra.rec.length ? '<div class="ag-gt" style="margin-top:10px">' + ic('trayArrowDown', 18) + 'Recolher</div>' + ra.rec.map((l) => linhaRota(l, 'rec', hoje, false)).join('') : '') + '</details>';
+  } else h += '<p class="amanha-vazio muted">Amanhã: nada marcado.</p>';
+  return h + '</section>';
+}
+
+/* ================= Animação ao salvar ================= */
+function celebrar(msg) {
+  let o = document.getElementById('salvo');
+  if (!o) { o = document.createElement('div'); o.id = 'salvo'; o.setAttribute('aria-hidden', 'true'); document.body.appendChild(o); }
+  o.innerHTML = '<div class="salvo-box">' + ic('checkCircleOutline', 52) + '<div>' + esc(msg) + '</div></div>';
+  o.className = ''; void o.offsetWidth; o.className = 'on';
+  clearTimeout(celebrar.t); celebrar.t = setTimeout(() => { o.className = ''; }, 1300);
+  const t = $('#toast'); t.textContent = msg; setTimeout(() => { if (t.textContent === msg && !t.className) t.textContent = ''; }, 1500);
+}
+
 /* ================= Telas ================= */
 const VIEWS = {};
 
@@ -420,8 +482,9 @@ VIEWS.inicio = function () {
       (S === real ? btn('Ver como funciona, com dados de exemplo', 'entrarDemo', { cls: 'btn-ghost', icon: 'flaskOutline' }) : '') + '</div>') + '</div>';
     return { html: h + inputRestaurar() };
   }
-  h += '<section class="hero" aria-label="Estoque livre hoje"><div class="hero-label">Jogos completos livres hoje</div><div class="hero-num">' + resumo.jogosCompletos + '</div>' +
-    '<div class="hero-sub">O que está no depósito agora · 1 jogo = 1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras</div>' +
+  h += rotaHoje(locs, hoje);
+  h += '<section class="hero hero-sm" aria-label="Estoque livre hoje"><div class="hero-linha"><div><div class="hero-label">Jogos completos livres hoje</div>' +
+    '<div class="hero-sub">1 jogo = 1 mesa + ' + R.CADEIRAS_POR_JOGO + ' cadeiras</div></div><div class="hero-num">' + resumo.jogosCompletos + '</div></div>' +
     stockBar('Cadeiras', faixa(disp, comSt, 'cadeira')) + stockBar('Mesas', faixa(disp, comSt, 'mesa')) + '</section>';
   if (atrasadas.length) {
     h += '<button class="alerta" data-act="verAtrasadas">' + ic('alertCircleOutline', 22) + '<span>' + (atrasadas.length === 1 ? '1 locação atrasada' : atrasadas.length + ' locações atrasadas') + '</span>' + ic('chevronRight', 22) + '</button>';
@@ -460,7 +523,7 @@ VIEWS.locacao = function (p) {
   const pags = S.pagamentos.filter((x) => x.locacao_id === l.id).sort((a, b) => String(a.data).localeCompare(String(b.data)));
   let h = '<div style="margin-bottom:18px"><div class="row-between" style="align-items:flex-start;margin-bottom:6px"><h1 class="page" style="flex:1;min-width:0">' + esc(l.cliente_nome) + '</h1>' + badge(st) + '</div>' +
     '<div style="font-weight:600;font-size:16px" class="' + (st === 'atrasada' ? 'c-danger' : '') + '">' + esc(descreverPrazo(l, st, hoje)) + '</div>' +
-    (l.cliente_telefone ? '<div class="muted" style="display:flex;align-items:center;gap:6px;margin-top:8px">' + ic('phoneOutline', 18) + '<span class="mono" style="font-size:14.5px">' + esc(fmtTel(l.cliente_telefone)) + '</span></div>' : '') + '</div>';
+    (l.cliente_telefone ? '<div style="margin-top:10px">' + telWa(l.cliente_telefone, l.cliente_nome) + '</div>' : '') + '</div>';
   h += '<div class="sheet" style="margin-bottom:16px">' + linha('Valor total', money(l.valor_total), { mono: 1, forte: 1 }) + linha('Já pago', money(l.valor_pago), { mono: 1 }) +
     linha(pend > 0 ? 'Falta pagar' : 'Situação', pend > 0 ? money(pend) : 'Quitado', { mono: pend > 0, forte: 1, cor: pend > 0 ? 'var(--danger)' : 'var(--ok)' }) + '</div>';
   h += '<div class="stack" style="margin-bottom:24px">' +
@@ -472,7 +535,7 @@ VIEWS.locacao = function (p) {
     (jg ? '<div class="srow compact"><span class="mono" style="font-size:17px;min-width:40px">' + jg + '</span><span class="grow"><span style="font-size:15.5px">' + (jg === 1 ? 'Jogo completo' : 'Jogos completos') + '</span><span class="sub" style="display:block">' + jg + ' mesa' + (jg > 1 ? 's' : '') + ' + ' + (jg * R.CADEIRAS_POR_JOGO) + ' cadeiras</span></span></div>' : '') +
     avulsosDe(l.itens).map((i) => '<div class="srow compact"><span class="mono" style="font-size:17px;min-width:40px">' + esc(i.quantidade) + '</span><span style="font-size:15.5px">' + esc(i.produto_nome) + '</span></div>').join('') + '</div>';
   h += '<h2 class="sec">Período e cálculo</h2><div class="sheet" style="margin-bottom:20px">' +
-    linha('Retirada', fmtBR(l.data_retirada), { mono: 1 }) + linha('Devolução prevista', fmtBR(l.data_devolucao_prevista), { mono: 1 }) +
+    linha('Entrega', fmtBR(l.data_retirada), { mono: 1 }) + (l.entregue_em ? linha('Entregue em', fmtBR(l.entregue_em), { mono: 1 }) : '') + linha('Devolução prevista', fmtBR(l.data_devolucao_prevista), { mono: 1 }) +
     (l.data_devolucao_real ? linha('Devolvida em', fmtBR(l.data_devolucao_real), { mono: 1 }) : '') +
     linha('Período', l.dias + ' diária' + (l.dias > 1 ? 's' : '')) + linha('Valor base', money(l.valor_base), { mono: 1 }) + linha('Acréscimo por período', l.percentual_acrescimo + '%', { mono: 1 }) + '</div>';
   if (l.endereco) {
@@ -510,16 +573,21 @@ function dadosRecibo(l) {
 function textoRecibo(r) {
   const L = ['*' + EMPRESA + '*', 'Recibo nº ' + r.numero, '', 'Cliente: ' + r.cliente];
   if (r.end) L.push('Endereço: ' + r.end);
-  L.push('Retirada: ' + r.retirada, 'Devolução: ' + r.devolucao, 'Período: ' + r.periodo, '');
+  L.push('Entrega: ' + r.retirada, 'Devolução: ' + r.devolucao, 'Período: ' + r.periodo, '');
   r.linhas.forEach((x) => L.push(x.txt + (x.sub ? ' (' + x.sub + ')' : '') + (x.valor != null ? ' — ' + money(x.valor) : '')));
   if (r.acrescimo) L.push(r.acrescimo.txt + ' — ' + money(r.acrescimo.valor));
   L.push('', '*Valor total: ' + money(r.total) + '*', '', EMPRESA, 'Emitido em ' + r.emitido);
   return L.join('\n');
 }
+/** Telefone como botão: um toque abre a conversa no WhatsApp. */
+function telWa(tel, nome) {
+  if (!tel) return '';
+  return '<a class="tel-wa" target="_blank" rel="noopener" href="' + esc(waLink(tel)) + '" aria-label="Abrir conversa com ' + esc(nome || 'o cliente') + ' no WhatsApp, ' + esc(fmtTel(tel)) + '">' + ic('whatsapp', 20) + '<span class="mono">' + esc(fmtTel(tel)) + '</span></a>';
+}
 function waLink(tel, texto) {
   let d = String(tel || '').replace(/\D/g, '');
   if (d && !(d.startsWith('55') && d.length >= 12)) d = '55' + d;
-  return 'https://wa.me/' + d + '?text=' + encodeURIComponent(texto);
+  return 'https://wa.me/' + d + (texto ? '?text=' + encodeURIComponent(texto) : '');
 }
 const F_NOTA = '"Courier Prime", "Courier New", monospace', F_MARCA = 'Poppins, "DM Sans", sans-serif';
 async function fontesRecibo() {
@@ -559,7 +627,7 @@ function desenharRecibo(r) {
     if (r.tel) { y += 19; texto(r.tel, P, '400', 13.5, '#6B665C'); }
     if (r.end) quebrar(r.end, '400', 13.5, W - 2 * P).forEach((ln) => { y += 19; texto(ln, P, '400', 13.5, '#6B665C'); });
     tracejado(); y -= 6;
-    par('Retirada', r.retirada); par('Devolução', r.devolucao); par('Período', r.periodo);
+    par('Entrega', r.retirada); par('Devolução', r.devolucao); par('Período', r.periodo);
     tracejado(); y -= 6;
     r.linhas.forEach((x) => { par(x.txt, x.valor != null ? money(x.valor) : null); if (x.sub) { y += 16; texto(x.sub, P, '400', 12, '#6B665C'); } });
     if (r.acrescimo) par(r.acrescimo.txt, money(r.acrescimo.valor), { cor: '#6B665C' });
@@ -668,7 +736,7 @@ function derivados(fs) {
   set('#f-dias', dias ? dias + ' diária' + (dias > 1 ? 's' : '') : '—');
   set('#f-pct', pct + '%');
   set('#f-total', money(total));
-  set('#f-dataerro', ret && dev && dev < ret ? 'A devolução não pode ser antes da retirada.' : '');
+  set('#f-dataerro', ret && dev && dev < ret ? 'A devolução não pode ser antes da entrega.' : '');
   const dispo = datasOk ? R.disponibilidadeProdutos(prods, locacoes(), ret, dev, hojeISO(), fs.id || undefined) : [];
   const uso = {}; // quanto o próprio pedido já usa de cada produto
   expandirItens(fs).forEach((i) => { uso[i.produto_id] = (uso[i.produto_id] || 0) + i.quantidade; });
@@ -717,7 +785,7 @@ VIEWS.locacaoForm = function (p) {
     '<label class="field"><span>Telefone</span><input class="input" data-f="telefone" type="tel" inputmode="tel" placeholder="(68) 99999-9999 (opcional)" value="' + esc(fs.telefone) + '"></label>' +
     '<label class="field"><span>Endereço do evento</span><input class="input" data-f="endereco" placeholder="Rua, número, bairro, cidade" value="' + esc(fs.endereco) + '"></label>' +
     '<a class="link" id="f-maps" target="_blank" rel="noopener" href="#" hidden style="margin:-8px 0 14px">' + ic('mapMarkerOutline', 18) + 'Ver no ' + MAPAS + '</a>' +
-    '<div class="two"><label class="field"><span>Retirada</span><input class="input" type="date" data-f="retirada" value="' + esc(fs.retirada) + '"></label>' +
+    '<div class="two"><label class="field"><span>Entrega</span><input class="input" type="date" data-f="retirada" value="' + esc(fs.retirada) + '"></label>' +
     '<label class="field"><span>Devolução prevista</span><input class="input" type="date" data-f="devolucao" value="' + esc(fs.devolucao) + '"></label></div>' +
     '<p class="erro" id="f-dataerro" role="alert"></p>' +
     '<div class="field"><span class="flabel">O que vai ser alugado</span><p class="hint" id="f-dispaviso" style="margin:-2px 0 8px"></p>' +
@@ -745,7 +813,7 @@ async function salvarLocacao(forcar) {
   if (!itensFinal.length) return erro('Digite a quantidade de pelo menos um item em “O que vai ser alugado”.');
   if (!fs.retirada) return erro('Informe a data de retirada.');
   if (!fs.devolucao) return erro('Informe a data de devolução prevista.');
-  if (fs.devolucao < fs.retirada) return erro('A devolução não pode ser antes da retirada.');
+  if (fs.devolucao < fs.retirada) return erro('A devolução não pode ser antes da entrega.');
   erro('');
   const prods = produtos();
   if (!forcar) {
@@ -779,14 +847,14 @@ async function salvarLocacao(forcar) {
     const loc = Object.assign({}, antigo || {}, {
       id: fs.id || uid(), cliente_id: cli.id, cliente_nome: nome, cliente_telefone: tel, endereco: end,
       itens: itensFinal,
-      data_retirada: fs.retirada, data_devolucao_prevista: fs.devolucao, data_devolucao_real: antigo ? antigo.data_devolucao_real || null : null,
+      data_retirada: fs.retirada, data_devolucao_prevista: fs.devolucao, data_devolucao_real: antigo ? antigo.data_devolucao_real || null : null, entregue_em: antigo ? antigo.entregue_em || null : null,
       valor_base: base, dias: dias, percentual_acrescimo: R.percentualAcrescimo(dias), valor_total: R.calcularValorTotal(base, dias),
       observacoes: fs.obs.trim(), criado_em: antigo ? antigo.criado_em : new Date().toISOString(),
     });
     await put('locacoes', loc);
     const sinal = parseNum(fs.sinal) || 0;
     if (!fs.id && sinal > 0) await put('pagamentos', { locacao_id: loc.id, valor: sinal, data: hojeISO(), observacao: 'Sinal na criação da locação', criado_em: new Date().toISOString() });
-    voltar(); toast(fs.id ? 'Alterações salvas' : 'Locação salva');
+    voltar(); celebrar(fs.id ? 'Alterações salvas' : 'Locação salva');
   } catch (e) { /* aviso já mostrado */ }
 }
 
@@ -895,7 +963,7 @@ VIEWS.cliente = function (p) {
   const hoje = hojeISO();
   const lc = locacoes().filter((l) => norm(l.cliente_nome) === norm(c.nome));
   let h = '<h1 class="page">' + esc(c.nome) + '</h1>' +
-    (c.telefone ? '<div class="muted" style="display:flex;align-items:center;gap:6px;margin-top:6px">' + ic('phoneOutline', 18) + '<span class="mono" style="font-size:14.5px">' + esc(fmtTel(c.telefone)) + '</span></div>' : '');
+    (c.telefone ? '<div style="margin-top:10px">' + telWa(c.telefone, c.nome) + '</div>' : '');
   if (c.endereco) h += '<div style="margin-top:14px">' + enderecoLink(c.endereco) + '</div>';
   if (c.observacoes) h += '<div class="card" style="margin-top:14px;white-space:pre-line">' + esc(c.observacoes) + '</div>';
   h += '<section style="margin:22px 0 8px"><h2 class="sec">Histórico de locações</h2>' + (lc.length ? lc.map((l) => ficha(l, hoje)).join('') : vazioBox('Este cliente ainda não tem locações.', 'calendarMonthOutline')) + '</section>';
@@ -985,6 +1053,18 @@ const ACT = {
   copiaSeguranca: () => fazerCopia(),
   abrirBackup: () => ir('backup', {}),
   abrirInstalar: () => ir('instalar', {}),
+  marcarEntregue: async (d) => {
+    const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
+    const feito = !l.entregue_em;
+    await put('locacoes', Object.assign({}, l, { entregue_em: feito ? hojeISO() : null }));
+    render(); toast(feito ? 'Entrega de ' + l.cliente_nome + ' feita' : 'Entrega desmarcada');
+  },
+  marcarRecolhido: async (d) => {
+    const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
+    const feito = !l.data_devolucao_real;
+    await put('locacoes', Object.assign({}, l, { data_devolucao_real: feito ? hojeISO() : null }));
+    render(); toast(feito ? 'Recolhido: os jogos já contam como livres' : 'Recolhimento desmarcado');
+  },
   restaurar: () => { const i = document.getElementById('arq-copia'); if (i) { i.value = ''; i.click(); } },
   editLoc: (d) => ir('locacaoForm', { id: d.id }),
   pagar: (d) => ir('pagamentoForm', { id: d.id }),

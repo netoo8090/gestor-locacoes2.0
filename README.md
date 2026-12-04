@@ -24,6 +24,11 @@ sistema avisa quando a última cópia tem mais de 7 dias.
 ## Funções
 
 - **Estoque:** mesas, cadeiras e outros itens, com quantidade e valor por diária.
+- **Rota de hoje:** no topo do Início, as entregas e os recolhimentos do dia,
+  com endereço no Mapas, quanto falta pagar e os botões **Entregue** e
+  **Recolhido** (recolhido já marca a locação como devolvida). Embaixo, a rota
+  de amanhã.
+- **Telefone:** um toque abre a conversa no WhatsApp.
 - **Início:** jogos completos livres hoje (o que está no depósito agora) e a
   **Agenda**: um calendário do mês com quantos jogos saem e voltam em cada dia
   e os dias sem jogo livre marcados em vermelho. Tocando num dia aparecem
