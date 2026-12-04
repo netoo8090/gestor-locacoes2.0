@@ -527,7 +527,7 @@ VIEWS.locacao = function (p) {
   h += '<div class="sheet" style="margin-bottom:16px">' + linha('Valor total', money(l.valor_total), { mono: 1, forte: 1 }) + linha('Já pago', money(l.valor_pago), { mono: 1 }) +
     linha(pend > 0 ? 'Falta pagar' : 'Situação', pend > 0 ? money(pend) : 'Quitado', { mono: pend > 0, forte: 1, cor: pend > 0 ? 'var(--danger)' : 'var(--ok)' }) + '</div>';
   h += '<div class="stack" style="margin-bottom:24px">' +
-    (st !== 'concluida' ? btn('Marcar como retirada', 'devolver', { icon: 'checkCircleOutline', id: l.id }) : '') +
+    (st !== 'concluida' ? btn('Marcar como recolhido', 'devolver', { icon: 'checkCircleOutline', id: l.id }) : '') +
     (pend > 0 ? btn('Registrar pagamento', 'pagar', { icon: 'cashPlus', id: l.id, cls: st !== 'concluida' ? 'btn-outline' : 'btn-primary' }) : '') +
     btn('Gerar recibo', 'gerarRecibo', { icon: 'receiptTextOutline', id: l.id, cls: 'btn-outline' }) + '</div>';
   const jg = jogosDe(l.itens);
@@ -1079,8 +1079,8 @@ const ACT = {
   entrarDemo: () => { demo = dadosExemplo(); S = demo; setTab('inicio'); toast('Dados de exemplo carregados. Nada é salvo.'); },
   sairDemo: () => { demo = null; S = real; setTab('inicio'); },
 
-  devolver: (d) => dialogo({ titulo: 'Marcar como retirada', texto: 'Os itens voltam para o estoque a partir de hoje.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
-    const l = S.locacoes.find((x) => x.id === d.id); await put('locacoes', Object.assign({}, l, { data_devolucao_real: hojeISO() })); render(); toast('Locação marcada como retirada'); }) }] }),
+  devolver: (d) => dialogo({ titulo: 'Marcar como recolhido', texto: 'Os itens voltam para o estoque a partir de hoje.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
+    const l = S.locacoes.find((x) => x.id === d.id); await put('locacoes', Object.assign({}, l, { data_devolucao_real: hojeISO() })); render(); toast('Recolhido: os jogos já contam como livres'); }) }] }),
   reabrir: (d) => dialogo({ titulo: 'Reabrir locação', texto: 'Isso volta a considerar os itens como comprometidos.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
     const l = S.locacoes.find((x) => x.id === d.id); await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); toast('Locação reaberta'); }) }] }),
   excluirLoc: (d) => dialogo({ titulo: 'Excluir locação', texto: 'Os pagamentos desta locação também serão apagados. Essa ação não pode ser desfeita.', botoes: [{ label: 'Cancelar' }, { label: 'Excluir', cls: 'btn-danger', acao: () => tentar(async () => {
