@@ -225,6 +225,9 @@ main:has(.fab){padding-bottom:76px}
 .pz-ab{flex:1;min-width:0;display:block;text-align:left;border:0;background:none;color:var(--ink);padding:8px 0;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pz-nome{font-weight:600}
 .pz-wa{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--ok)}
+.formas{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.formas div{display:flex;flex-direction:column}
+.formas b{font-size:15px}
 .ag-vazio{margin:4px 0 14px;color:var(--soft);font-size:14.5px}
 .backup p{font-size:14.5px}
 .brand{position:relative}
@@ -1588,14 +1591,15 @@ VIEWS.pagamentoForm = function (p) {
   const l = locacoes().find((x) => x.id === p.id);
   if (!l) return naoEncontrado('Registrar pagamento');
   const pend = pendenteDe(l);
-  if (!p.fs) p.fs = { valor: pend > 0 ? numInput(pend) : '', data: hojeISO(), obs: '' };
+  if (!p.fs) p.fs = { valor: pend > 0 ? numInput(pend) : '', data: hojeISO(), obs: '', forma: '' };
   const fs = p.fs;
   const h = '<div class="sheet" style="padding:14px;margin-bottom:20px"><div class="title">' + esc(l.cliente_nome) + '<\/div>' +
     '<div class="row-between" style="margin-top:8px"><span class="sub">Total<\/span><span class="mono">' + money(l.valor_total) + '<\/span><\/div>' +
     '<div class="row-between" style="margin-top:6px"><span class="sub">Falta pagar<\/span><span class="mono c-danger">' + money(pend) + '<\/span><\/div><\/div>' +
     '<form id="form" novalidate><label class="field"><span>Valor recebido (R$)<\/span><input class="input mono" data-f="valor" inputmode="decimal" value="' + esc(fs.valor) + '"><\/label>' +
+    '<div class="field"><span>Forma de pagamento<\/span><div class="chips-wrap" role="group" aria-label="Forma de pagamento">' + FORMAS.map((f) => '<button class="chip" data-act="formaPag" data-v="' + f + '" aria-pressed="' + (fs.forma === f) + '">' + f + '<\/button>').join('') + '<\/div><\/div>' +
     '<label class="field"><span>Data<\/span><input class="input" type="date" data-f="data" value="' + esc(fs.data) + '"><\/label>' +
-    '<label class="field"><span>Observação<\/span><input class="input" data-f="obs" placeholder="Ex.: Pix, dinheiro…" value="' + esc(fs.obs) + '"><\/label>' +
+    '<label class="field"><span>Observação<\/span><input class="input" data-f="obs" placeholder="(opcional)" value="' + esc(fs.obs) + '"><\/label>' +
     '<p class="erro" id="f-erro" role="alert"><\/p>' + btn('Registrar pagamento', 'salvarPag', { cls: 'btn-primary btn-block', icon: 'cashPlus' }) + '<\/form>';
   return { titulo: 'Registrar pagamento', html: h };
 };
@@ -1728,6 +1732,7 @@ VIEWS.financeiro = function () {
   h += '<div class="monthnav"><button class="iconbtn" data-act="mesAnt" aria-label="Mês anterior">' + ic('chevronLeft', 24) + '<\/button><strong>' + mesLabel(mesRef) + (mesRef === mesRefAtual() ? ' (atual)' : '') + '<\/strong><button class="iconbtn" data-act="mesProx" aria-label="Próximo mês">' + ic('chevronRight', 24) + '<\/button><\/div>';
   h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês<\/div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(resultado) + '<\/div>' +
     '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Falta pagar', faltaMes, '#EF9F27') + barra('Despesas', gastos, 'var(--danger)') + '<\/div>' +
+    porForma(pag) +
     '<p class="help" style="margin:12px 0 0">Falta pagar: o que os clientes ainda devem das locações com entrega neste mês.<\/p><\/div>';
   h += pizzaFinanceiro();
   h += '<div class="sheet" style="margin-bottom:28px"><div class="srow" style="justify-content:space-between"><div class="grow"><div style="font-weight:600">A receber de clientes<\/div><div class="sub">Soma de todas as locações, não só deste mês<\/div><\/div><span class="mono" style="font-size:17px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '<\/span><\/div><\/div>';
@@ -1800,6 +1805,7 @@ const ACT = {
     if (lista[d.k]) delete lista[d.k]; else lista[d.k] = true;
     const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
   },
+  formaPag: (d) => { const fs = fsAtual(); fs.forma = fs.forma === d.v ? '' : d.v; document.querySelectorAll('[data-act="formaPag"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.forma))); },
   conferirRota: (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     checklist(l, d.lista, () => null);
@@ -1807,14 +1813,18 @@ const ACT = {
   marcarEntregue: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.entregue_em) { await put('locacoes', Object.assign({}, l, { entregue_em: null })); render(); return toast('Entrega desmarcada'); }
-    await put('locacoes', Object.assign({}, l, { entregue_em: hojeISO() }));
-    render(); toast('Entrega de ' + l.cliente_nome + ' feita');
+    perguntarPagamento(l, 'entrega', async () => {
+      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { entregue_em: hojeISO() }));
+      render(); toast('Entrega de ' + l.cliente_nome + ' feita');
+    });
   },
   marcarRecolhido: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.data_devolucao_real) { await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); return toast('Recolhimento desmarcado'); }
-    await put('locacoes', Object.assign({}, l, { data_devolucao_real: hojeISO() }));
-    render(); toast('Recolhido: os jogos já contam como livres');
+    perguntarPagamento(l, 'recolhimento', async () => {
+      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { data_devolucao_real: hojeISO() }));
+      render(); toast('Recolhido: os jogos já contam como livres');
+    });
   },
   restaurar: () => { const i = document.getElementById('arq-copia'); if (i) { i.value = ''; i.click(); } },
   editLoc: (d) => ir('locacaoForm', { id: d.id }),
@@ -1878,7 +1888,7 @@ const ACT = {
     const p = atual().params, fs = p.fs; const v = parseNum(fs.valor);
     if (!(v > 0)) return erroForm('Informe um valor maior que zero.');
     if (!fs.data) return erroForm('Informe a data do pagamento.');
-    await put('pagamentos', { locacao_id: p.id, valor: v, data: fs.data, observacao: fs.obs.trim(), criado_em: new Date().toISOString() });
+    await put('pagamentos', { locacao_id: p.id, valor: v, data: fs.data, forma: fs.forma || '', observacao: fs.obs.trim(), criado_em: new Date().toISOString() });
     voltar(); toast('Pagamento registrado');
   }),
 
@@ -2013,6 +2023,48 @@ function checklist(l, modo, confirmar) {
     fechar(); if (x.dataset.x === 'ok') confirmar(conf);
   };
   const pri = root.querySelector('[data-ck]'); if (pri) pri.focus();
+}
+const FORMAS = ['Pix', 'Dinheiro', 'Cartão'];
+function porForma(pag) {
+  if (!pag.some((p) => p.forma)) return '';
+  const soma = {}; pag.forEach((p) => { const f = p.forma || 'Sem forma'; soma[f] = (soma[f] || 0) + (Number(p.valor) || 0); });
+  const ord = FORMAS.concat(['Sem forma']).filter((f) => soma[f]);
+  return '<div class="formas">' + ord.map((f) => '<div><span class="lbl-s">' + f + '<\/span><b class="mono">' + money(soma[f]) + '<\/b><\/div>').join('') + '<\/div>';
+}
+/** Se o cliente ainda deve, pergunta se recebeu antes de confirmar a entrega ou o recolhimento. */
+function perguntarPagamento(l, etapa, confirmar) {
+  const pend = Math.max(0, (Number(l.valor_total) || 0) - pagoDe(l.id));
+  if (!(pend > 0)) return confirmar();
+  focoAntes = document.activeElement;
+  const root = $('#dlg');
+  let forma = '';
+  root.innerHTML = '<div class="dlg-bg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h2 id="dlg-t">Recebeu o pagamento?<\/h2>' +
+    '<p style="margin:0 0 14px">' + esc(l.cliente_nome) + ' ainda deve <b class="c-danger">' + money(pend) + '<\/b>.<\/p>' +
+    '<label class="field"><span>Valor recebido agora (R$)<\/span><input class="input mono" id="rp-valor" inputmode="decimal" value="' + esc(numInput(pend)) + '"><\/label>' +
+    '<div class="field"><span>Forma<\/span><div class="chips-wrap" role="group" aria-label="Forma de pagamento">' + FORMAS.map((f) => '<button class="chip" data-forma="' + f + '" aria-pressed="false">' + f + '<\/button>').join('') + '<\/div><\/div>' +
+    '<p class="erro" id="rp-erro" role="alert"><\/p>' +
+    '<div class="dlg-btns"><button class="btn btn-block btn-ghost" data-x="nao">Não recebi, só confirmar ' + etapa + '<\/button>' +
+    '<button class="btn btn-block btn-primary" data-x="sim">Recebi, confirmar ' + etapa + '<\/button><\/div><\/div><\/div>';
+  const fechar = () => { root.innerHTML = ''; root.onclick = null; document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
+  const tecla = (e) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', tecla);
+  root.onclick = async (e) => {
+    if (e.target.classList.contains('dlg-bg')) return fechar();
+    const fb = e.target.closest('[data-forma]');
+    if (fb) { forma = forma === fb.dataset.forma ? '' : fb.dataset.forma; root.querySelectorAll('[data-forma]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.forma === forma))); $('#rp-erro').textContent = ''; return; }
+    const x = e.target.closest('[data-x]'); if (!x) return;
+    if (x.dataset.x === 'sim') {
+      const v = parseNum($('#rp-valor').value);
+      if (!(v > 0)) { $('#rp-erro').textContent = 'Informe o valor recebido.'; return; }
+      if (!forma) { $('#rp-erro').textContent = 'Escolha a forma: Pix, dinheiro ou cartão.'; return; }
+      fechar();
+      await put('pagamentos', { locacao_id: l.id, valor: v, data: hojeISO(), forma: forma, observacao: 'Recebido na ' + etapa, criado_em: new Date().toISOString() });
+      toast(money(v) + ' recebido no ' + forma);
+      return confirmar();
+    }
+    fechar(); confirmar();
+  };
+  const i = $('#rp-valor'); if (i) i.focus();
 }
 let toastT = null;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.className = 'toast'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; t.textContent = ''; }, 3200); }
