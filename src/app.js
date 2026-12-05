@@ -577,7 +577,7 @@ function celebrar(msg) {
 
 /* ================= Telas ================= */
 const VIEWS = {};
-function fab() { return '<button class="fab" data-act="novaLoc" aria-label="Nova locação">' + ic('plus', 30) + '</button>'; }
+function fab(act, rotulo) { return '<button class="fab" data-act="' + (act || 'novaLoc') + '" aria-label="' + (rotulo || 'Nova locação') + '">' + ic('plus', 30) + '</button>'; }
 
 /* Instalado = aberto pelo ícone da tela inicial. É o único jeito em que o celular guarda os dados de forma segura. */
 const CELULAR = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -1135,7 +1135,7 @@ VIEWS.financeiro = function () {
   const aReceber = locacoes().reduce((s, l) => s + pendenteDe(l), 0);
   const max = Math.max(1, recebido, gastos);
   const barra = (lbl, v, cor) => '<div><div class="row-between" style="align-items:baseline;margin-bottom:6px"><span class="muted" style="font-weight:500;font-size:14px">' + lbl + '</span><span class="mono" style="font-size:16px">' + money(v) + '</span></div><div class="bar-track"><i style="width:' + (v / max * 100) + '%;background:' + cor + '"></i></div></div>';
-  let h = '<div class="head"><h1 class="page">Financeiro</h1>' + btn('Despesa', 'novaDespesa', { sm: true, icon: 'plus' }) + '</div>';
+  let h = '<div class="head"><h1 class="page">Financeiro</h1></div>' + fab('novaDespesa', 'Nova despesa');
   h += '<div class="monthnav"><button class="iconbtn" data-act="mesAnt" aria-label="Mês anterior">' + ic('chevronLeft', 24) + '</button><strong>' + mesLabel(mesRef) + (mesRef === mesRefAtual() ? ' (atual)' : '') + '</strong><button class="iconbtn" data-act="mesProx" aria-label="Próximo mês">' + ic('chevronRight', 24) + '</button></div>';
   h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês</div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(resultado) + '</div>' +
     '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Despesas', gastos, 'var(--danger)') + '</div></div>';
@@ -1208,15 +1208,19 @@ const ACT = {
   },
   marcarEntregue: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
-    const feito = !l.entregue_em;
-    await put('locacoes', Object.assign({}, l, { entregue_em: feito ? hojeISO() : null }));
-    render(); toast(feito ? 'Entrega de ' + l.cliente_nome + ' feita' : 'Entrega desmarcada');
+    if (l.entregue_em) { await put('locacoes', Object.assign({}, l, { entregue_em: null })); render(); return toast('Entrega desmarcada'); }
+    checklist(l, 'carga', async (conf) => {
+      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { conf: conf, entregue_em: hojeISO() }));
+      render(); toast('Entrega de ' + l.cliente_nome + ' feita');
+    });
   },
   marcarRecolhido: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
-    const feito = !l.data_devolucao_real;
-    await put('locacoes', Object.assign({}, l, { data_devolucao_real: feito ? hojeISO() : null }));
-    render(); toast(feito ? 'Recolhido: os jogos já contam como livres' : 'Recolhimento desmarcado');
+    if (l.data_devolucao_real) { await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); return toast('Recolhimento desmarcado'); }
+    checklist(l, 'volta', async (conf) => {
+      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { conf: conf, data_devolucao_real: hojeISO() }));
+      render(); toast('Recolhido: os jogos já contam como livres');
+    });
   },
   restaurar: () => { const i = document.getElementById('arq-copia'); if (i) { i.value = ''; i.click(); } },
   editLoc: (d) => ir('locacaoForm', { id: d.id }),
@@ -1371,6 +1375,45 @@ function dialogo(o) {
     const bt = o.botoes[Number(b.dataset.dlg)]; fechar(); if (bt.acao) bt.acao();
   });
   const bs = root.querySelectorAll('[data-dlg]'); if (bs.length) bs[bs.length - 1].focus();
+}
+/** Checklist que abre ao marcar Entregue ou Recolhido. As marcações ficam salvas na locação (as mesmas da tela da locação). */
+function checklist(l, modo, confirmar) {
+  const ps = pecasDe([l]);
+  if (!ps.length) return confirmar(l.conf || {});
+  focoAntes = document.activeElement;
+  const root = $('#dlg');
+  const conf = JSON.parse(JSON.stringify(l.conf || {})); conf[modo] = conf[modo] || {};
+  const titulo = modo === 'carga' ? 'Conferir antes de entregar' : 'Conferir o que voltou';
+  const acao = modo === 'carga' ? 'Confirmar entrega' : 'Confirmar recolhimento';
+  const desenhar = () => {
+    const m = conf[modo], n = ps.filter((p) => m[p.chave]).length, tudo = n === ps.length;
+    const caixa = root.querySelector('.dlg.chk');
+    const html = '<div class="conf-head"><h2 id="dlg-t">' + titulo + '</h2><span class="muted" role="status">' + n + ' de ' + ps.length + '</span></div>' +
+      '<p style="margin:0 0 6px">' + esc(l.cliente_nome) + '</p>' +
+      ps.map((p) => '<button class="conf-it' + (m[p.chave] ? ' on' : '') + '" data-ck="' + esc(p.chave) + '" aria-pressed="' + !!m[p.chave] + '"><span class="conf-bx">' + (m[p.chave] ? ic('check', 20) : '') + '</span><span class="conf-nm">' + esc(plural(p.nome, p.qtd)) + '</span><span class="conf-q">' + p.qtd + '</span></button>').join('') +
+      '<div class="dlg-btns" style="margin-top:14px"><button class="btn btn-block btn-ghost" data-x="fechar">Agora não</button>' +
+      '<button class="btn btn-block ' + (tudo ? 'btn-primary' : 'btn-outline') + '" data-x="ok">' + (tudo ? acao : acao + ' sem conferir tudo') + '</button></div>';
+    // só a primeira vez monta a caixa (com a animação); depois troca só o conteúdo, sem piscar
+    if (caixa) caixa.innerHTML = html;
+    else root.innerHTML = '<div class="dlg-bg"><div class="dlg chk" role="dialog" aria-modal="true" aria-labelledby="dlg-t">' + html + '</div></div>';
+  };
+  const fechar = () => { root.innerHTML = ''; root.onclick = null; document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
+  const tecla = (e) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', tecla);
+  desenhar();
+  root.onclick = (e) => {
+    if (e.target.classList.contains('dlg-bg')) return fechar();
+    const it = e.target.closest('[data-ck]');
+    if (it) {
+      const m = conf[modo]; if (m[it.dataset.ck]) delete m[it.dataset.ck]; else m[it.dataset.ck] = true;
+      put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { conf: conf })).catch(() => null);
+      desenhar(); const b = root.querySelector('[data-ck="' + CSS.escape(it.dataset.ck) + '"]'); if (b) b.focus();
+      return;
+    }
+    const x = e.target.closest('[data-x]'); if (!x) return;
+    fechar(); if (x.dataset.x === 'ok') confirmar(conf);
+  };
+  const pri = root.querySelector('[data-ck]'); if (pri) pri.focus();
 }
 let toastT = null;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.className = 'toast'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; t.textContent = ''; }, 3200); }
