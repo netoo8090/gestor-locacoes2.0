@@ -199,15 +199,32 @@ main:has(.fab){padding-bottom:76px}
 .conf-it.on .conf-q{color:var(--soft)}
 .conf-fim{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 8px;padding:10px;border-radius:10px;background:var(--okSoft);color:var(--ok);font-weight:600}
 .pizza{display:flex;flex-wrap:wrap;align-items:center;gap:18px;padding:16px}
-.pz{flex:none;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;margin:0 auto}
-.pz-c{width:96px;height:96px;border-radius:50%;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.2}
-.pz-c b{font-size:15px}.pz-c span{font-size:12px;color:var(--soft)}
+
+.pz-w{position:relative;flex:none;width:170px;height:170px;margin:0 auto}
+.pz-svg{width:100%;height:100%;overflow:visible}
+.pz-f{cursor:pointer;transition:transform .2s,opacity .2s}
+.pz-f:focus-visible{outline:none;stroke:var(--ink);stroke-width:2}
+.pz-w .pz-c{position:absolute;inset:0;margin:auto;width:96px;height:96px;border-radius:50%;background:none;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.2}
+.pz-c b{font-size:15px}.pz-c span{font-size:11.5px;color:var(--soft)}
 .pz-lg{flex:1;min-width:190px;font-size:14px}
-.pz-lg div{display:flex;align-items:center;gap:8px;padding:4px 0}
-.pz-lg i{flex:none;width:12px;height:12px;border-radius:3px}
-.pz-lg b{font-size:14px}
+.pz-row{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:4px 6px;border:0;border-radius:8px;background:none;color:var(--ink);text-align:left;font-size:14px}
+.pz-row.on{background:var(--neutralSoft)}
+.pz-row.off{opacity:.45}
+.pz-row i{flex:none;width:12px;height:12px;border-radius:3px}
+.pz-row b{font-size:14px}
 .pz-nm{flex:1;min-width:0}
 .pz-pc{min-width:36px;text-align:right;color:var(--soft);font-size:13px}
+.pz-det{flex-basis:100%;border-top:1px solid var(--line);padding-top:12px}
+.pz-det-h{display:flex;justify-content:space-between;align-items:center}
+.pz-det-h b{font-size:16px}
+.pz-cmp{display:inline-block;margin:2px 0 6px;padding:3px 9px;border-radius:7px;font-size:13px;background:var(--neutralSoft);color:var(--soft)}
+.pz-cmp.bom{background:var(--okSoft);color:var(--ok)}
+.pz-cmp.ruim{background:var(--dangerSoft);color:var(--danger)}
+.pz-it{display:flex;align-items:center;gap:8px;min-height:46px;border-bottom:1px solid var(--line);font-size:14.5px}
+.pz-it>span{flex:1}
+.pz-ab{flex:1;min-width:0;display:block;text-align:left;border:0;background:none;color:var(--ink);padding:8px 0;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pz-nome{font-weight:600}
+.pz-wa{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--ok)}
 .ag-vazio{margin:4px 0 14px;color:var(--soft);font-size:14.5px}
 .backup p{font-size:14.5px}
 .brand{position:relative}
@@ -939,29 +956,82 @@ function cargaDoDia(r) {
 
 /* ================= Pizza do Financeiro ================= */
 const CORES_PIZZA = ['#D85A30', '#BA7517', '#534AB7', '#D4537E', '#378ADD', '#888780'];
-function pizzaFinanceiro(recebido, desp, falta) {
-  falta = falta || 0;
+let pzSel = null; // fatia aberta na pizza do Financeiro
+/** Fatias de um mês: lucro, falta pagar e cada categoria de despesa (agrupando nomes iguais). */
+function fatiasMes(mes) {
+  const recebido = S.pagamentos.filter((p) => String(p.data).slice(0, 7) === mes).reduce((s, p) => s + (Number(p.valor) || 0), 0);
+  const desp = S.despesas.filter((d) => String(d.data).slice(0, 7) === mes);
+  const devendo = locacoes().filter((l) => String(l.data_retirada).slice(0, 7) === mes && pendenteDe(l) > 0);
+  const falta = devendo.reduce((s, l) => s + pendenteDe(l), 0);
   const cat = new Map();
   desp.forEach((d) => {
-    const nome = String(d.categoria || 'Despesa').trim() || 'Despesa', k = norm(nome);
-    const x = cat.get(k) || { nome: nome, v: 0 }; x.v += Number(d.valor) || 0; cat.set(k, x);
+    const nome = String(d.categoria || 'Despesa').trim() || 'Despesa', k = 'c:' + norm(nome);
+    const x = cat.get(k) || { k: k, nome: nome, v: 0, itens: [] }; x.v += Number(d.valor) || 0; x.itens.push(d); cat.set(k, x);
   });
-  let fat = [...cat.values()].map((x) => ({ nome: x.nome, v: x.v })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
-  if (fat.length > 6) { const resto = fat.slice(5).reduce((s, x) => s + x.v, 0); fat = fat.slice(0, 5).concat([{ nome: 'Outras despesas', v: resto }]); }
-  fat.forEach((x, i) => { x.cor = CORES_PIZZA[i]; });
-  const gastos = fat.reduce((s, x) => s + x.v, 0), lucro = recebido - gastos;
-  if (recebido <= 0 && gastos <= 0 && falta <= 0) return '';
-  if (falta > 0) fat.unshift({ nome: 'Falta pagar', v: falta, cor: '#EF9F27' });
-  if (lucro > 0) fat.unshift({ nome: 'Lucro', v: lucro, cor: 'var(--ok)' });
+  const gastos = desp.reduce((s, d) => s + (Number(d.valor) || 0), 0);
+  return { recebido: recebido, gastos: gastos, falta: falta, devendo: devendo, cats: [...cat.values()].filter((x) => x.v > 0).sort((a, b) => b.v - a.v) };
+}
+function arcoPizza(a0, a1, r0, r1) {
+  const p = (a, r) => (100 + r * Math.cos(a)).toFixed(2) + ',' + (100 + r * Math.sin(a)).toFixed(2);
+  const L = a1 - a0 > Math.PI ? 1 : 0;
+  return 'M' + p(a0, r1) + 'A' + r1 + ',' + r1 + ' 0 ' + L + ' 1 ' + p(a1, r1) + 'L' + p(a1, r0) + 'A' + r0 + ',' + r0 + ' 0 ' + L + ' 0 ' + p(a0, r0) + 'Z';
+}
+function msgCobranca(l) {
+  const n = primeiroNome(l.cliente_nome);
+  return 'Olá' + (n ? ', ' + n : '') + ', tudo bem? Ficou um valor de ' + money(pendenteDe(l)) + ' em aberto da locação de ' + fmtDM(l.data_retirada) + '. Quando puder, me avisa por aqui. Obrigado!';
+}
+function pizzaFinanceiro() {
+  const F = fatiasMes(mesRef), A = fatiasMes(mesAdj(mesRef, -1));
+  let fat = F.cats.map((x) => ({ k: x.k, nome: x.nome, v: x.v, itens: x.itens }));
+  if (fat.length > 6) { const resto = fat.slice(5); fat = fat.slice(0, 5).concat([{ k: 'outras', nome: 'Outras despesas', v: resto.reduce((s, x) => s + x.v, 0), itens: [].concat(...resto.map((x) => x.itens)) }]); }
+  fat.forEach((x, i) => { x.cor = CORES_PIZZA[i]; x.despesa = true; const a = A.cats.find((y) => y.k === x.k); x.ant = x.k === 'outras' ? null : (a ? a.v : 0); });
+  const lucro = F.recebido - F.gastos;
+  if (F.recebido <= 0 && F.gastos <= 0 && F.falta <= 0) { pzSel = null; return ''; }
+  if (F.falta > 0) fat.unshift({ k: 'falta', nome: 'Falta pagar', v: F.falta, cor: '#EF9F27', ant: A.falta });
+  if (lucro > 0) fat.unshift({ k: 'lucro', nome: 'Lucro', v: lucro, cor: 'var(--ok)', ant: A.recebido - A.gastos, bomSobe: true });
   const total = fat.reduce((s, x) => s + x.v, 0);
-  let ac = 0;
-  const grad = fat.map((x) => { const a = ac; ac += x.v / total * 100; return x.cor + ' ' + a.toFixed(2) + '% ' + ac.toFixed(2) + '%'; }).join(',');
-  const centro = lucro >= 0 ? '<b class="mono">' + money(recebido + falta) + '<\/b><span>' + (falta > 0 ? 'recebido + falta' : 'recebido') + '<\/span>' : '<b class="mono c-danger">' + money(-lucro) + '<\/b><span>de prejuízo<\/span>';
-  return '<section class="section"><h2 class="sec">Para onde foi o dinheiro<\/h2><div class="sheet pizza">' +
-    '<div class="pz" style="background:conic-gradient(' + grad + ')" role="img" aria-label="' + esc(fat.map((x) => x.nome + ' ' + money(x.v)).join(', ')) + '"><div class="pz-c">' + centro + '<\/div><\/div>' +
-    '<div class="pz-lg">' + fat.map((x) => '<div><i style="background:' + x.cor + '"><\/i><span class="pz-nm">' + esc(x.nome) + '<\/span><b class="mono">' + money(x.v) + '<\/b><span class="pz-pc">' + Math.round(x.v / total * 100) + '%<\/span><\/div>').join('') + '<\/div>' +
-    (lucro < 0 ? '<p class="help" style="margin:10px 0 0">As despesas passaram do que entrou no mês, por isso não há fatia de lucro.<\/p>' : '') +
-    (falta > 0 ? '<p class="help" style="margin:10px 0 0">"Falta pagar" ainda não entrou no caixa: quando o cliente pagar, vira lucro.<\/p>' : '') + '<\/div><\/section>';
+  if (!fat.some((x) => x.k === pzSel)) pzSel = null;
+  const sel = fat.find((x) => x.k === pzSel);
+  // fatias desenhadas em SVG: cada uma é um botão
+  let a = -Math.PI / 2, svg = '';
+  fat.forEach((x) => {
+    const a1 = a + x.v / total * Math.PI * 2, m = (a + a1) / 2, on = x === sel;
+    const dx = on ? 7 * Math.cos(m) : 0, dy = on ? 7 * Math.sin(m) : 0, fim = fat.length > 1 ? a1 - 0.012 : a1 - 0.0001;
+    svg += '<path class="pz-f" data-act="pzSel" data-k="' + esc(x.k) + '" role="button" tabindex="0" aria-pressed="' + on + '" aria-label="' + esc(x.nome + ', ' + money(x.v) + ', ' + Math.round(x.v / total * 100) + '%') + '" d="' + arcoPizza(a, fim, on ? 52 : 56, on ? 97 : 91) + '" fill="' + x.cor + '" opacity="' + (!sel || on ? 1 : 0.3) + '" transform="translate(' + dx.toFixed(2) + ',' + dy.toFixed(2) + ')"><\/path>';
+    a = a1;
+  });
+  const meio = sel
+    ? '<b class="mono">' + money(sel.v) + '<\/b><span>' + esc(sel.nome) + ' · ' + Math.round(sel.v / total * 100) + '%<\/span>'
+    : (lucro >= 0 ? '<b class="mono">' + money(F.recebido + F.falta) + '<\/b><span>toque numa fatia<\/span>' : '<b class="mono c-danger">' + money(-lucro) + '<\/b><span>de prejuízo<\/span>');
+  let h = '<section class="section"><h2 class="sec">Para onde foi o dinheiro<\/h2><div class="sheet pizza">' +
+    '<div class="pz-w"><svg viewBox="0 0 200 200" class="pz-svg" aria-label="Pizza do mês">' + svg + '<\/svg><div class="pz-c">' + meio + '<\/div><\/div>' +
+    '<div class="pz-lg">' + fat.map((x) => '<button class="pz-row' + (x === sel ? ' on' : sel ? ' off' : '') + '" data-act="pzSel" data-k="' + esc(x.k) + '" aria-pressed="' + (x === sel) + '"><i style="background:' + x.cor + '"><\/i><span class="pz-nm">' + esc(x.nome) + '<\/span><b class="mono">' + money(x.v) + '<\/b><span class="pz-pc">' + Math.round(x.v / total * 100) + '%<\/span><\/button>').join('') + '<\/div>';
+  if (sel) h += detalheFatia(sel, F, lucro);
+  else {
+    if (lucro < 0) h += '<p class="help" style="margin:10px 0 0">As despesas passaram do que entrou no mês, por isso não há fatia de lucro.<\/p>';
+    if (F.falta > 0) h += '<p class="help" style="margin:10px 0 0">"Falta pagar" ainda não entrou no caixa: quando o cliente pagar, vira lucro.<\/p>';
+  }
+  return h + '<\/div><\/section>';
+}
+function detalheFatia(x, F, lucro) {
+  const antNome = mesLabel(mesAdj(mesRef, -1)).split(' ')[0].toLowerCase();
+  let cmp = '';
+  if (x.ant != null) {
+    if (x.k === 'lucro' && x.ant < 0) cmp = '<span class="pz-cmp bom">Em ' + antNome + ' houve prejuízo de ' + money(-x.ant) + '<\/span>';
+    else if (!x.ant) cmp = '<span class="pz-cmp">Não teve em ' + antNome + '<\/span>';
+    else {
+      const dif = Math.round((x.v - x.ant) / Math.abs(x.ant) * 100);
+      if (dif === 0) cmp = '<span class="pz-cmp">Igual a ' + antNome + '<\/span>';
+      else { const bom = x.bomSobe ? dif > 0 : dif < 0; cmp = '<span class="pz-cmp ' + (bom ? 'bom' : 'ruim') + '">' + (dif > 0 ? '▲' : '▼') + ' ' + Math.abs(dif) + '% em relação a ' + antNome + ' (' + money(x.ant) + ')<\/span>'; }
+    }
+  }
+  let linhas = '';
+  if (x.k === 'lucro') linhas = '<div class="pz-it"><span>Recebido no mês<\/span><b class="mono">' + money(F.recebido) + '<\/b><\/div><div class="pz-it"><span>Despesas do mês<\/span><b class="mono c-danger">− ' + money(F.gastos) + '<\/b><\/div><div class="pz-it"><span><b>Lucro<\/b><\/span><b class="mono">' + money(lucro) + '<\/b><\/div>';
+  else if (x.k === 'falta') linhas = F.devendo.slice().sort((a, b) => pendenteDe(b) - pendenteDe(a)).map((l) => '<div class="pz-it"><button class="pz-ab" data-act="abrirLoc" data-id="' + esc(l.id) + '"><span class="pz-nome">' + esc(l.cliente_nome) + '<\/span><span class="muted"> · entrega ' + fmtDM(l.data_retirada) + '<\/span><\/button><b class="mono">' + money(pendenteDe(l)) + '<\/b>' +
+    (l.cliente_telefone ? '<a class="pz-wa" target="_blank" rel="noopener" href="' + esc(waLink(l.cliente_telefone, msgCobranca(l))) + '" aria-label="Cobrar ' + esc(l.cliente_nome) + ' no WhatsApp">' + ic('whatsapp', 22) + '<\/a>' : '') + '<\/div>').join('');
+  else linhas = x.itens.slice().sort((a, b) => String(a.data).localeCompare(String(b.data))).map((d) => '<div class="pz-it"><button class="pz-ab" data-act="editDespesa" data-id="' + esc(d.id) + '"><span class="mono">' + fmtDM(d.data) + '<\/span><span class="muted"> · ' + esc(d.descricao || d.categoria || 'Despesa') + '<\/span><\/button><b class="mono">' + money(d.valor) + '<\/b><\/div>').join('');
+  const dica = x.k === 'falta' ? 'Toque no cliente para abrir a locação, ou no ícone para cobrar no WhatsApp.' : x.k === 'lucro' ? 'Recebido menos as despesas do mês.' : 'Toque numa despesa para editar.';
+  return '<div class="pz-det"><div class="pz-det-h"><b>' + esc(x.nome) + '<\/b><button class="btn btn-ghost btn-sm" data-act="pzSel" data-k="' + esc(x.k) + '">Fechar<\/button><\/div>' + cmp + '<div class="pz-lista">' + linhas + '<\/div><p class="help" style="margin:8px 0 0">' + dica + '<\/p><\/div>';
 }
 
 /* ================= Carimbo do recibo (preto, com falhas de tinta) ================= */
@@ -1659,16 +1729,19 @@ VIEWS.financeiro = function () {
   h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês<\/div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(resultado) + '<\/div>' +
     '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Falta pagar', faltaMes, '#EF9F27') + barra('Despesas', gastos, 'var(--danger)') + '<\/div>' +
     '<p class="help" style="margin:12px 0 0">Falta pagar: o que os clientes ainda devem das locações com entrega neste mês.<\/p><\/div>';
-  h += pizzaFinanceiro(recebido, desp, faltaMes);
+  h += pizzaFinanceiro();
   h += '<div class="sheet" style="margin-bottom:28px"><div class="srow" style="justify-content:space-between"><div class="grow"><div style="font-weight:600">A receber de clientes<\/div><div class="sub">Soma de todas as locações, não só deste mês<\/div><\/div><span class="mono" style="font-size:17px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '<\/span><\/div><\/div>';
   h += '<section class="section"><h2 class="sec">Despesas do mês<\/h2>' + (desp.length
-    ? '<div class="sheet">' + desp.map((d) => '<div class="srow" style="justify-content:space-between"><div class="grow"><div class="title">' + esc(d.categoria || 'Despesa') + '<\/div>' + (d.descricao ? '<div class="sub">' + esc(d.descricao) + '<\/div>' : '') + '<div class="sub mono" style="font-size:12.5px">' + fmtBR(d.data) + '<\/div><\/div><span class="mono c-danger" style="font-size:15.5px">' + money(d.valor) + '<\/span><\/div>').join('') + '<\/div>'
+    ? '<div class="sheet">' + desp.map((d) => '<button class="srow" data-act="editDespesa" data-id="' + esc(d.id) + '" style="justify-content:space-between"><div class="grow"><div class="title">' + esc(d.categoria || 'Despesa') + '<\/div>' + (d.descricao ? '<div class="sub">' + esc(d.descricao) + '<\/div>' : '') + '<div class="sub mono" style="font-size:12.5px">' + fmtBR(d.data) + '<\/div><\/div><span class="mono c-danger" style="font-size:15.5px">' + money(d.valor) + '<\/span><\/button>').join('') + '<\/div>'
     : vazioBox('Nenhuma despesa lançada neste mês.', 'receiptTextOutline', btn('Lançar despesa', 'novaDespesa', { cls: 'btn-outline', sm: true, icon: 'plus' }))) + '<\/section>';
   return { html: h };
 };
 
 VIEWS.despesaForm = function (p) {
-  if (!p.fs) p.fs = { categoria: '', valor: '', data: hojeISO(), descricao: '' };
+  if (!p.fs) {
+    const d = p.id ? S.despesas.find((x) => x.id === p.id) : null;
+    p.fs = d ? { id: d.id, categoria: d.categoria || '', valor: String(d.valor).replace('.', ','), data: d.data, descricao: d.descricao || '', criado_em: d.criado_em } : { categoria: '', valor: '', data: hojeISO(), descricao: '' };
+  }
   const fs = p.fs;
   // sugestões: tudo que você já usou, do mais usado para o menos usado
   const cont = {};
@@ -1680,8 +1753,9 @@ VIEWS.despesaForm = function (p) {
     '<div class="two"><label class="field"><span>Valor (R$)<\/span><input class="input mono" data-f="valor" inputmode="decimal" placeholder="0,00" value="' + esc(fs.valor) + '"><\/label>' +
     '<label class="field"><span>Data<\/span><input class="input" type="date" data-f="data" value="' + esc(fs.data) + '"><\/label><\/div>' +
     '<label class="field"><span>Detalhes<\/span><input class="input" data-f="descricao" placeholder="(opcional)" value="' + esc(fs.descricao) + '"><\/label>' +
-    '<p class="erro" id="f-erro" role="alert"><\/p>' + btn('Salvar despesa', 'salvarDespesa', { cls: 'btn-primary btn-block' }) + '<\/form>';
-  return { titulo: 'Nova despesa', html: h };
+    '<p class="erro" id="f-erro" role="alert"><\/p>' + btn(fs.id ? 'Salvar alterações' : 'Salvar despesa', 'salvarDespesa', { cls: 'btn-primary btn-block' }) +
+    (fs.id ? btn('Excluir despesa', 'excluirDespesa', { cls: 'btn-ghost btn-block c-danger', icon: 'trashCanOutline' }) : '') + '<\/form>';
+  return { titulo: fs.id ? 'Editar despesa' : 'Nova despesa', html: h };
 };
 
 /* ================= Ações ================= */
@@ -1836,10 +1910,16 @@ const ACT = {
     if (!(v > 0)) return erroForm('Informe um valor maior que zero.');
     if (!fs.data) return erroForm('Informe a data da despesa.');
     const igual = S.despesas.find((d) => norm(d.categoria) === norm(cat));
-    await put('despesas', { categoria: igual ? igual.categoria : cat, valor: v, data: fs.data, descricao: fs.descricao.trim(), criado_em: new Date().toISOString() });
+    await put('despesas', { id: fs.id, categoria: igual ? igual.categoria : cat, valor: v, data: fs.data, descricao: fs.descricao.trim(), criado_em: fs.criado_em || new Date().toISOString() });
     if (String(fs.data).slice(0, 7) !== mesRef) mesRef = String(fs.data).slice(0, 7);
-    voltar(); toast('Despesa salva');
+    voltar(); toast(fs.id ? 'Despesa alterada' : 'Despesa salva');
   }),
+  editDespesa: (d) => ir('despesaForm', { id: d.id }),
+  excluirDespesa: () => {
+    const fs = fsAtual();
+    dialogo({ titulo: 'Excluir despesa', texto: 'A despesa de ' + money(parseNum(fs.valor)) + ' em ' + fmtBR(fs.data) + ' sai do Financeiro.', botoes: [{ label: 'Cancelar' }, { label: 'Excluir', cls: 'btn-danger', acao: async () => { await del('despesas', fs.id); voltar(); toast('Despesa excluída'); } }] });
+  },
+  pzSel: (d) => { pzSel = pzSel === d.k ? null : d.k; const y = window.scrollY; render(); window.scrollTo(0, y); },
 };
 
 document.addEventListener('click', (e) => {
