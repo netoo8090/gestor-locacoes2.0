@@ -432,7 +432,8 @@ function cargaDoDia(r) {
 
 /* ================= Pizza do Financeiro ================= */
 const CORES_PIZZA = ['#D85A30', '#BA7517', '#534AB7', '#D4537E', '#378ADD', '#888780'];
-function pizzaFinanceiro(recebido, desp) {
+function pizzaFinanceiro(recebido, desp, falta) {
+  falta = falta || 0;
   const cat = new Map();
   desp.forEach((d) => {
     const nome = String(d.categoria || 'Despesa').trim() || 'Despesa', k = norm(nome);
@@ -442,16 +443,18 @@ function pizzaFinanceiro(recebido, desp) {
   if (fat.length > 6) { const resto = fat.slice(5).reduce((s, x) => s + x.v, 0); fat = fat.slice(0, 5).concat([{ nome: 'Outras despesas', v: resto }]); }
   fat.forEach((x, i) => { x.cor = CORES_PIZZA[i]; });
   const gastos = fat.reduce((s, x) => s + x.v, 0), lucro = recebido - gastos;
-  if (recebido <= 0 && gastos <= 0) return '';
+  if (recebido <= 0 && gastos <= 0 && falta <= 0) return '';
+  if (falta > 0) fat.unshift({ nome: 'Falta pagar', v: falta, cor: '#EF9F27' });
   if (lucro > 0) fat.unshift({ nome: 'Lucro', v: lucro, cor: 'var(--ok)' });
   const total = fat.reduce((s, x) => s + x.v, 0);
   let ac = 0;
   const grad = fat.map((x) => { const a = ac; ac += x.v / total * 100; return x.cor + ' ' + a.toFixed(2) + '% ' + ac.toFixed(2) + '%'; }).join(',');
-  const centro = lucro >= 0 ? '<b class="mono">' + money(recebido) + '</b><span>recebido</span>' : '<b class="mono c-danger">' + money(-lucro) + '</b><span>de prejuízo</span>';
+  const centro = lucro >= 0 ? '<b class="mono">' + money(recebido + falta) + '</b><span>' + (falta > 0 ? 'recebido + falta' : 'recebido') + '</span>' : '<b class="mono c-danger">' + money(-lucro) + '</b><span>de prejuízo</span>';
   return '<section class="section"><h2 class="sec">Para onde foi o dinheiro</h2><div class="sheet pizza">' +
     '<div class="pz" style="background:conic-gradient(' + grad + ')" role="img" aria-label="' + esc(fat.map((x) => x.nome + ' ' + money(x.v)).join(', ')) + '"><div class="pz-c">' + centro + '</div></div>' +
     '<div class="pz-lg">' + fat.map((x) => '<div><i style="background:' + x.cor + '"></i><span class="pz-nm">' + esc(x.nome) + '</span><b class="mono">' + money(x.v) + '</b><span class="pz-pc">' + Math.round(x.v / total * 100) + '%</span></div>').join('') + '</div>' +
-    (lucro < 0 ? '<p class="help" style="margin:10px 0 0">As despesas passaram do que entrou no mês, por isso não há fatia de lucro.</p>' : '') + '</div></section>';
+    (lucro < 0 ? '<p class="help" style="margin:10px 0 0">As despesas passaram do que entrou no mês, por isso não há fatia de lucro.</p>' : '') +
+    (falta > 0 ? '<p class="help" style="margin:10px 0 0">"Falta pagar" ainda não entrou no caixa: quando o cliente pagar, vira lucro.</p>' : '') + '</div></section>';
 }
 
 /* ================= Carimbo do recibo (preto, com falhas de tinta) ================= */
@@ -524,7 +527,7 @@ function linhaRota(l, tipo, hoje, comBotao) {
     (notas ? '<span class="ag-nota rota-notas">' + notas + '</span>' : '') + '</span></button>' +
     (l.cliente_telefone && (comBotao || tipo === 'ent') ? '<a class="ag-map ag-wa" target="_blank" rel="noopener" data-act="waRota" data-id="' + esc(l.id) + '" data-tipo="' + tipo + '"' + (comBotao ? '' : ' data-vespera="1"') + ' href="' + esc(waLink(l.cliente_telefone, msgRota(l, tipo, !comBotao))) + '" aria-label="' + (comBotao ? 'Avisar ' + esc(l.cliente_nome) + ' no WhatsApp que você está indo ' + (tipo === 'ent' ? 'entregar' : 'recolher') : 'Confirmar com ' + esc(l.cliente_nome) + ' no WhatsApp ' + (tipo === 'ent' ? 'a entrega' : 'o recolhimento') + ' de amanhã') + '">' + ic('whatsapp', 22) + '</a>' : '') +
     (l.endereco ? '<a class="ag-map" target="_blank" rel="noopener" href="' + esc(mapsUrl(l.endereco)) + '" aria-label="Abrir endereço de ' + esc(l.cliente_nome) + ' no ' + MAPAS + '">' + ic('mapMarkerOutline', 22) + '</a>' : '') +
-    (comBotao ? '<button class="rota-btn" data-act="' + (tipo === 'ent' ? 'marcarEntregue' : 'marcarRecolhido') + '" data-id="' + esc(l.id) + '" aria-pressed="' + feito + '" aria-label="' + acao + ': ' + esc(l.cliente_nome) + '">' + (feito ? ic('check', 18) : '') + acao + '</button>' : '') + '</div>';
+    (comBotao ? botaoRota(l, tipo, feito, acao) : '') + '</div>';
 }
 /** Mensagens prontas do botão de WhatsApp da rota. Só o primeiro nome, e a saudação muda com a hora. */
 function saudacao() { const h = new Date().getHours(); return h < 12 ? 'bom dia' : h < 18 ? 'boa tarde' : 'boa noite'; }
@@ -537,6 +540,13 @@ function msgRota(l, tipo, vespera) {
   return tipo === 'ent'
     ? oi + ', tudo bem? Estou saindo agora para entregar os jogos de mesas. Chego em breve!'
     : oi + ', ' + saudacao() + '! Tudo bem? Estou indo agora recolher os jogos de mesas. Chego em breve!';
+}
+/** A lista daquela etapa já foi toda conferida (ou a locação não tem itens)? */
+function conferido(l, modo) { const ps = pecasDe([l]), m = ((l.conf || {})[modo]) || {}; return ps.every((p) => m[p.chave]); }
+function botaoRota(l, tipo, feito, acao) {
+  const modo = tipo === 'ent' ? 'carga' : 'volta';
+  if (!feito && !conferido(l, modo)) return '<button class="rota-btn conferir" data-act="conferirRota" data-id="' + esc(l.id) + '" data-lista="' + modo + '" aria-label="Conferir ' + (tipo === 'ent' ? 'carga' : 'o que voltou') + ': ' + esc(l.cliente_nome) + '">' + ic('clipboardCheckOutline', 18) + 'Conferir</button>';
+  return '<button class="rota-btn" data-act="' + (tipo === 'ent' ? 'marcarEntregue' : 'marcarRecolhido') + '" data-id="' + esc(l.id) + '" aria-pressed="' + feito + '" aria-label="' + acao + ': ' + esc(l.cliente_nome) + '">' + (feito ? ic('check', 18) : '') + acao + '</button>';
 }
 function contaRota(r) {
   const p = [];
@@ -1133,13 +1143,16 @@ VIEWS.financeiro = function () {
   const gastos = desp.reduce((s, d) => s + (Number(d.valor) || 0), 0);
   const resultado = recebido - gastos;
   const aReceber = locacoes().reduce((s, l) => s + pendenteDe(l), 0);
-  const max = Math.max(1, recebido, gastos);
+  // Falta pagar das locações com entrega neste mês
+  const faltaMes = locacoes().filter((l) => String(l.data_retirada).slice(0, 7) === mesRef).reduce((s, l) => s + pendenteDe(l), 0);
+  const max = Math.max(1, recebido, gastos, faltaMes);
   const barra = (lbl, v, cor) => '<div><div class="row-between" style="align-items:baseline;margin-bottom:6px"><span class="muted" style="font-weight:500;font-size:14px">' + lbl + '</span><span class="mono" style="font-size:16px">' + money(v) + '</span></div><div class="bar-track"><i style="width:' + (v / max * 100) + '%;background:' + cor + '"></i></div></div>';
   let h = '<div class="head"><h1 class="page">Financeiro</h1></div>' + fab('novaDespesa', 'Nova despesa');
   h += '<div class="monthnav"><button class="iconbtn" data-act="mesAnt" aria-label="Mês anterior">' + ic('chevronLeft', 24) + '</button><strong>' + mesLabel(mesRef) + (mesRef === mesRefAtual() ? ' (atual)' : '') + '</strong><button class="iconbtn" data-act="mesProx" aria-label="Próximo mês">' + ic('chevronRight', 24) + '</button></div>';
   h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês</div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(resultado) + '</div>' +
-    '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Despesas', gastos, 'var(--danger)') + '</div></div>';
-  h += pizzaFinanceiro(recebido, desp);
+    '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Falta pagar', faltaMes, '#EF9F27') + barra('Despesas', gastos, 'var(--danger)') + '</div>' +
+    '<p class="help" style="margin:12px 0 0">Falta pagar: o que os clientes ainda devem das locações com entrega neste mês.</p></div>';
+  h += pizzaFinanceiro(recebido, desp, faltaMes);
   h += '<div class="sheet" style="margin-bottom:28px"><div class="srow" style="justify-content:space-between"><div class="grow"><div style="font-weight:600">A receber de clientes</div><div class="sub">Soma de todas as locações, não só deste mês</div></div><span class="mono" style="font-size:17px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '</span></div></div>';
   h += '<section class="section"><h2 class="sec">Despesas do mês</h2>' + (desp.length
     ? '<div class="sheet">' + desp.map((d) => '<div class="srow" style="justify-content:space-between"><div class="grow"><div class="title">' + esc(d.categoria || 'Despesa') + '</div>' + (d.descricao ? '<div class="sub">' + esc(d.descricao) + '</div>' : '') + '<div class="sub mono" style="font-size:12.5px">' + fmtBR(d.data) + '</div></div><span class="mono c-danger" style="font-size:15.5px">' + money(d.valor) + '</span></div>').join('') + '</div>'
@@ -1206,21 +1219,21 @@ const ACT = {
     if (lista[d.k]) delete lista[d.k]; else lista[d.k] = true;
     const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
   },
+  conferirRota: (d) => {
+    const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
+    checklist(l, d.lista, () => null);
+  },
   marcarEntregue: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.entregue_em) { await put('locacoes', Object.assign({}, l, { entregue_em: null })); render(); return toast('Entrega desmarcada'); }
-    checklist(l, 'carga', async (conf) => {
-      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { conf: conf, entregue_em: hojeISO() }));
-      render(); toast('Entrega de ' + l.cliente_nome + ' feita');
-    });
+    await put('locacoes', Object.assign({}, l, { entregue_em: hojeISO() }));
+    render(); toast('Entrega de ' + l.cliente_nome + ' feita');
   },
   marcarRecolhido: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.data_devolucao_real) { await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); return toast('Recolhimento desmarcado'); }
-    checklist(l, 'volta', async (conf) => {
-      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { conf: conf, data_devolucao_real: hojeISO() }));
-      render(); toast('Recolhido: os jogos já contam como livres');
-    });
+    await put('locacoes', Object.assign({}, l, { data_devolucao_real: hojeISO() }));
+    render(); toast('Recolhido: os jogos já contam como livres');
   },
   restaurar: () => { const i = document.getElementById('arq-copia'); if (i) { i.value = ''; i.click(); } },
   editLoc: (d) => ir('locacaoForm', { id: d.id }),
@@ -1384,20 +1397,19 @@ function checklist(l, modo, confirmar) {
   const root = $('#dlg');
   const conf = JSON.parse(JSON.stringify(l.conf || {})); conf[modo] = conf[modo] || {};
   const titulo = modo === 'carga' ? 'Conferir antes de entregar' : 'Conferir o que voltou';
-  const acao = modo === 'carga' ? 'Confirmar entrega' : 'Confirmar recolhimento';
+  const fim = modo === 'carga' ? 'Pronto, liberar entrega' : 'Pronto, liberar recolhimento';
   const desenhar = () => {
     const m = conf[modo], n = ps.filter((p) => m[p.chave]).length, tudo = n === ps.length;
     const caixa = root.querySelector('.dlg.chk');
     const html = '<div class="conf-head"><h2 id="dlg-t">' + titulo + '</h2><span class="muted" role="status">' + n + ' de ' + ps.length + '</span></div>' +
       '<p style="margin:0 0 6px">' + esc(l.cliente_nome) + '</p>' +
       ps.map((p) => '<button class="conf-it' + (m[p.chave] ? ' on' : '') + '" data-ck="' + esc(p.chave) + '" aria-pressed="' + !!m[p.chave] + '"><span class="conf-bx">' + (m[p.chave] ? ic('check', 20) : '') + '</span><span class="conf-nm">' + esc(plural(p.nome, p.qtd)) + '</span><span class="conf-q">' + p.qtd + '</span></button>').join('') +
-      '<div class="dlg-btns" style="margin-top:14px"><button class="btn btn-block btn-ghost" data-x="fechar">Agora não</button>' +
-      '<button class="btn btn-block ' + (tudo ? 'btn-primary' : 'btn-outline') + '" data-x="ok">' + (tudo ? acao : acao + ' sem conferir tudo') + '</button></div>';
+      '<div class="dlg-btns" style="margin-top:14px">' + (tudo ? '<button class="btn btn-block btn-primary" data-x="ok">' + fim + '</button>' : '<button class="btn btn-block btn-outline" data-x="fechar">Fechar e continuar depois</button>') + '</div>';
     // só a primeira vez monta a caixa (com a animação); depois troca só o conteúdo, sem piscar
     if (caixa) caixa.innerHTML = html;
     else root.innerHTML = '<div class="dlg-bg"><div class="dlg chk" role="dialog" aria-modal="true" aria-labelledby="dlg-t">' + html + '</div></div>';
   };
-  const fechar = () => { root.innerHTML = ''; root.onclick = null; document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
+  const fechar = () => { root.innerHTML = ''; root.onclick = null; render(); document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
   const tecla = (e) => { if (e.key === 'Escape') fechar(); };
   document.addEventListener('keydown', tecla);
   desenhar();
