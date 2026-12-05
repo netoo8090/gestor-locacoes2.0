@@ -29,6 +29,12 @@ sistema avisa quando a última cópia tem mais de 7 dias.
   **Recolhido** (recolhido já marca a locação como devolvida). Embaixo, a rota
   de amanhã.
 - **Telefone:** um toque abre a conversa no WhatsApp.
+- **Carga e conferência:** a rota mostra quantas mesas, cadeiras e outros itens
+  carregar no dia. Na locação, no dia da entrega (ou na véspera) aparece a lista
+  "Conferir carga" e, no recolhimento, "Conferir o que voltou".
+- **Financeiro:** pizza "Para onde foi o dinheiro" com o lucro e as categorias
+  de despesa do mês.
+- **Recibo:** carimbo preto com falhas de tinta no lugar da assinatura.
 - **Início:** jogos completos livres hoje (o que está no depósito agora) e a
   **Agenda**: um calendário do mês com quantos jogos saem e voltam em cada dia
   e os dias sem jogo livre marcados em vermelho. Tocando num dia aparecem

@@ -382,6 +382,120 @@ function detalheDia(prods, locs, d, hoje) {
   return h + '</div>';
 }
 
+/* ================= Peças (jogos já abertos em mesas e cadeiras) ================= */
+function plural(nome, n) {
+  const s = String(nome || '').trim(); if (n === 1 || !s) return s;
+  const i = s.indexOf(' '), w = i < 0 ? s : s.slice(0, i), resto = i < 0 ? '' : s.slice(i);
+  const caps = w === w.toUpperCase() && /[A-ZÀ-Ý]/.test(w);
+  let p = w;
+  if (/[aeiouáéíóúâêôãõ]$/i.test(w)) p = w + (caps ? 'S' : 's');
+  else if (/[rz]$/i.test(w)) p = w + (caps ? 'ES' : 'es');
+  return p + resto;
+}
+/** Soma as peças de várias locações por item do estoque: mesas, depois cadeiras, depois o resto. */
+function pecasDe(lista) {
+  const m = new Map();
+  lista.forEach((l) => (l.itens || []).forEach((i) => {
+    const k = i.produto_id || i.produto_nome; const q = Number(i.quantidade) || 0; if (!q) return;
+    const a = m.get(k) || { chave: k, nome: i.produto_nome, tipo: i.produto_tipo, qtd: 0 }; a.qtd += q; m.set(k, a);
+  }));
+  const ord = { mesa: 0, cadeira: 1 };
+  return [...m.values()].sort((a, b) => ((ord[a.tipo] ?? 2) - (ord[b.tipo] ?? 2)) || String(a.nome).localeCompare(String(b.nome)));
+}
+function pecasTxt(ps) { return ps.map((p) => p.qtd + ' ' + plural(p.nome, p.qtd).toLowerCase()).join(' · '); }
+
+/** Qual lista de conferência a locação mostra hoje: 'carga' (dia da entrega ou véspera), 'volta' (dia do recolhimento, véspera ou atrasada) ou nada. */
+function modoConferencia(l, hoje) {
+  if (l.data_devolucao_real || cancelada(l)) return null;
+  if (!l.entregue_em && hoje >= addDias(l.data_retirada, -1) && hoje <= l.data_retirada) return 'carga';
+  if (hoje >= l.data_retirada && hoje >= addDias(l.data_devolucao_prevista, -1)) return 'volta';
+  return null;
+}
+function blocoConferencia(l, hoje) {
+  const modo = modoConferencia(l, hoje); if (!modo) return '';
+  const ps = pecasDe([l]); if (!ps.length) return '';
+  const marc = ((l.conf || {})[modo]) || {};
+  const feitos = ps.filter((p) => marc[p.chave]).length, tudo = feitos === ps.length;
+  const titulo = modo === 'carga' ? 'Conferir carga' : 'Conferir o que voltou';
+  return '<section class="conf' + (tudo ? ' ok' : '') + '" aria-label="' + titulo + '"><div class="conf-head"><h2>' + titulo + '</h2><span class="muted" role="status">' + feitos + ' de ' + ps.length + '</span></div>' +
+    ps.map((p) => '<button class="conf-it' + (marc[p.chave] ? ' on' : '') + '" data-act="conferir" data-id="' + esc(l.id) + '" data-lista="' + modo + '" data-k="' + esc(p.chave) + '" aria-pressed="' + !!marc[p.chave] + '">' +
+      '<span class="conf-bx">' + (marc[p.chave] ? ic('check', 20) : '') + '</span><span class="conf-nm">' + esc(plural(p.nome, p.qtd)) + '</span><span class="conf-q">' + p.qtd + '</span></button>').join('') +
+    (tudo ? '<div class="conf-fim">' + ic('checkCircleOutline', 20) + (modo === 'carga' ? 'Tudo conferido, pode sair' : 'Tudo voltou certinho') + '</div>' : '') + '</section>';
+}
+function cargaDoDia(r) {
+  const sai = pecasDe(r.ent), volta = pecasDe(r.rec);
+  if (!sai.length && !volta.length) return '';
+  const grande = (ps) => ps.map((p) => '<span class="cg-i"><b>' + p.qtd + '</b> ' + esc(plural(p.nome, p.qtd).toLowerCase()) + '</span>').join('');
+  return '<div class="carga">' + (sai.length ? '<div class="lbl-s">Carregar hoje · ' + (r.ent.length === 1 ? '1 entrega' : r.ent.length + ' entregas') + '</div><div class="cg">' + grande(sai) + '</div>' : '') +
+    (volta.length ? '<div class="lbl-s"' + (sai.length ? ' style="margin-top:8px"' : '') + '>Voltam hoje: ' + esc(pecasTxt(volta)) + '</div>' : '') + '</div>';
+}
+
+/* ================= Pizza do Financeiro ================= */
+const CORES_PIZZA = ['#D85A30', '#BA7517', '#534AB7', '#D4537E', '#378ADD', '#888780'];
+function pizzaFinanceiro(recebido, desp) {
+  const cat = new Map();
+  desp.forEach((d) => {
+    const nome = String(d.categoria || 'Despesa').trim() || 'Despesa', k = norm(nome);
+    const x = cat.get(k) || { nome: nome, v: 0 }; x.v += Number(d.valor) || 0; cat.set(k, x);
+  });
+  let fat = [...cat.values()].map((x) => ({ nome: x.nome, v: x.v })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  if (fat.length > 6) { const resto = fat.slice(5).reduce((s, x) => s + x.v, 0); fat = fat.slice(0, 5).concat([{ nome: 'Outras despesas', v: resto }]); }
+  fat.forEach((x, i) => { x.cor = CORES_PIZZA[i]; });
+  const gastos = fat.reduce((s, x) => s + x.v, 0), lucro = recebido - gastos;
+  if (recebido <= 0 && gastos <= 0) return '';
+  if (lucro > 0) fat.unshift({ nome: 'Lucro', v: lucro, cor: 'var(--ok)' });
+  const total = fat.reduce((s, x) => s + x.v, 0);
+  let ac = 0;
+  const grad = fat.map((x) => { const a = ac; ac += x.v / total * 100; return x.cor + ' ' + a.toFixed(2) + '% ' + ac.toFixed(2) + '%'; }).join(',');
+  const centro = lucro >= 0 ? '<b class="mono">' + money(recebido) + '</b><span>recebido</span>' : '<b class="mono c-danger">' + money(-lucro) + '</b><span>de prejuízo</span>';
+  return '<section class="section"><h2 class="sec">Para onde foi o dinheiro</h2><div class="sheet pizza">' +
+    '<div class="pz" style="background:conic-gradient(' + grad + ')" role="img" aria-label="' + esc(fat.map((x) => x.nome + ' ' + money(x.v)).join(', ')) + '"><div class="pz-c">' + centro + '</div></div>' +
+    '<div class="pz-lg">' + fat.map((x) => '<div><i style="background:' + x.cor + '"></i><span class="pz-nm">' + esc(x.nome) + '</span><b class="mono">' + money(x.v) + '</b><span class="pz-pc">' + Math.round(x.v / total * 100) + '%</span></div>').join('') + '</div>' +
+    (lucro < 0 ? '<p class="help" style="margin:10px 0 0">As despesas passaram do que entrou no mês, por isso não há fatia de lucro.</p>' : '') + '</div></section>';
+}
+
+/* ================= Carimbo do recibo (preto, com falhas de tinta) ================= */
+function sorteio(semente) { let s = 0; String(semente).split('').forEach((c) => { s = (s * 31 + c.charCodeAt(0)) >>> 0; }); s = s || 1234567; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+function carimbo(r, esc3) {
+  const S = 172, c = S / 2, cv = document.createElement('canvas');
+  cv.width = S * esc3; cv.height = S * esc3;
+  const g = cv.getContext('2d'); g.scale(esc3, esc3);
+  const TINTA = '#1A1814';
+  g.translate(c, c); g.rotate(-7 * Math.PI / 180); g.translate(-c, -c);
+  g.strokeStyle = TINTA; g.fillStyle = TINTA;
+  g.lineWidth = 3.8; g.beginPath(); g.arc(c, c, 80, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 1.4; g.beginPath(); g.arc(c, c, 57, 0, Math.PI * 2); g.stroke();
+  const arco = (txt, raio, fonte, espaco, emCima) => {
+    g.font = fonte; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const ls = txt.split('').map((ch) => g.measureText(ch).width + espaco);
+    const tot = ls.reduce((a, b) => a + b, 0) - espaco, span = tot / raio;
+    let a = emCima ? -Math.PI / 2 - span / 2 : Math.PI / 2 + span / 2;
+    txt.split('').forEach((ch, i) => {
+      const meio = (ls[i] - espaco) / 2 / raio;
+      const ang = emCima ? a + meio : a - meio;
+      g.save(); g.translate(c + raio * Math.cos(ang), c + raio * Math.sin(ang)); g.rotate(emCima ? ang + Math.PI / 2 : ang - Math.PI / 2); g.fillText(ch, 0, 0); g.restore();
+      a = emCima ? a + ls[i] / raio : a - ls[i] / raio;
+    });
+  };
+  arco("BATALHA'S LOCAÇÕES", 62, '700 12px ' + F_MARCA, 1.3, true);
+  arco(String(r.emitido || '').replace(/\//g, ' · '), 74.5, '700 11px ' + F_MARCA, 1.6, false);
+  const estrela = (x, y, R0) => { g.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? R0 * 0.45 : R0, an = -Math.PI / 2 + k * Math.PI / 5; g.lineTo(x + rr * Math.cos(an), y + rr * Math.sin(an)); } g.closePath(); g.fill(); };
+  estrela(c - 68.5, c, 4.6); estrela(c + 68.5, c, 4.6);
+  g.textAlign = 'center'; g.font = '600 9.5px ' + F_MARCA;
+  g.save(); g.translate(c, c - 12); const sp = 'R E C I B O'; g.fillText(sp, 0, 0); g.restore();
+  g.font = '700 21px ' + F_NOTA; g.fillText('Nº ' + r.numero, c, c + 15);
+  // falhas de tinta: pontinhos, riscos e um lado um pouco mais fraco
+  const rnd = sorteio('carimbo' + r.numero);
+  g.setTransform(esc3, 0, 0, esc3, 0, 0);
+  g.globalCompositeOperation = 'destination-out';
+  for (let k = 0; k < 1200; k++) { g.globalAlpha = 0.35 + rnd() * 0.65; g.beginPath(); g.arc(rnd() * S, rnd() * S, 0.25 + rnd() * rnd() * 1.6, 0, Math.PI * 2); g.fill(); }
+  for (let k = 0; k < 7; k++) { g.globalAlpha = 0.25 + rnd() * 0.4; g.lineWidth = 0.6 + rnd() * 1.4; g.beginPath(); const x0 = rnd() * S, y0 = rnd() * S; g.moveTo(x0, y0); g.lineTo(x0 + (rnd() - 0.5) * 70, y0 + (rnd() - 0.5) * 18); g.stroke(); }
+  const lado = g.createLinearGradient(0, 0, S, S * 0.6); lado.addColorStop(0, 'rgba(0,0,0,0)'); lado.addColorStop(0.65, 'rgba(0,0,0,0)'); lado.addColorStop(1, 'rgba(0,0,0,0.38)');
+  g.globalAlpha = 1; g.fillStyle = lado; g.fillRect(0, 0, S, S);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  return { cv: cv, S: S };
+}
+
 /* ================= Rota do dia (entregas e recolhimentos) ================= */
 function rotaDe(locs, d, hoje) {
   const nome = (a, b) => String(a.cliente_nome).localeCompare(String(b.cliente_nome));
@@ -438,7 +552,7 @@ function rotaHoje(locs, hoje) {
   let h = '<section class="rota" aria-label="Rota de hoje"><div class="rota-head"><h2 class="rota-tit">Rota de hoje</h2><span class="muted">' + SEMANA_EXT[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()] + '</span></div>';
   if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.</p>';
   else {
-    h += '<div class="rota-prog" role="status"><b class="mono">' + feitos + '</b> de ' + total + ' feitos</div>';
+    h += cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '</b> de ' + total + ' feitos</div>';
     if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar</div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
     if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher</div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
   }
@@ -547,6 +661,7 @@ VIEWS.locacao = function (p) {
   let h = '<div style="margin-bottom:18px"><div class="row-between" style="align-items:flex-start;margin-bottom:6px"><h1 class="page" style="flex:1;min-width:0">' + esc(l.cliente_nome) + '</h1>' + badge(st) + '</div>' +
     '<div style="font-weight:600;font-size:16px" class="' + (st === 'atrasada' ? 'c-danger' : '') + '">' + esc(descreverPrazo(l, st, hoje)) + '</div>' +
     (l.cliente_telefone ? '<div style="margin-top:10px">' + telWa(l.cliente_telefone, l.cliente_nome) + '</div>' : '') + '</div>';
+  h += blocoConferencia(l, hoje);
   h += '<div class="sheet" style="margin-bottom:16px">' + linha('Valor total', money(l.valor_total), { mono: 1, forte: 1 }) + linha('Já pago', money(l.valor_pago), { mono: 1 }) +
     linha(pend > 0 ? 'Falta pagar' : 'Situação', pend > 0 ? money(pend) : 'Quitado', { mono: pend > 0, forte: 1, cor: pend > 0 ? 'var(--danger)' : 'var(--ok)' }) + '</div>';
   h += '<div class="stack" style="margin-bottom:24px">' +
@@ -615,7 +730,7 @@ function waLink(tel, texto) {
 const F_NOTA = '"Courier Prime", "Courier New", monospace', F_MARCA = 'Poppins, "DM Sans", sans-serif';
 async function fontesRecibo() {
   if (!document.fonts || !document.fonts.load) return;
-  const espera = Promise.all(['400 14px "Courier Prime"', '700 14px "Courier Prime"', '700 18px Poppins'].map((f) => document.fonts.load(f).catch(() => null)));
+  const espera = Promise.all(['400 14px "Courier Prime"', '700 14px "Courier Prime"', '700 18px Poppins', '600 10px Poppins'].map((f) => document.fonts.load(f).catch(() => null)));
   await Promise.race([espera, new Promise((ok) => setTimeout(ok, 2500))]);
 }
 /** Desenha o recibo num canvas (o mesmo desenho aparece na tela e vai na imagem salva). */
@@ -656,10 +771,11 @@ function desenharRecibo(r) {
     if (r.acrescimo) par(r.acrescimo.txt, money(r.acrescimo.valor), { cor: '#6B665C' });
     y += 14; if (ctx) { ctx.fillStyle = '#17140F'; ctx.fillRect(P, y, W - 2 * P, 2); } y += 8;
     y += 24; texto('Valor total', P, '700', 15, '#17140F'); texto(money(r.total), W - P, '700', 21, '#17140F', 'right');
-    // assinatura
-    y += 58; if (ctx) { ctx.fillStyle = '#17140F'; ctx.fillRect(44, y, W - 88, 1); }
-    y += 20; texto(EMPRESA, W / 2, '700', 13.5, '#17140F', 'center');
-    y += 17; texto('Emitido em ' + r.emitido, W / 2, '400', 12, '#6B665C', 'center');
+    // carimbo no lugar da assinatura
+    y += 22;
+    if (ctx) { const k = carimbo(r, ESC); ctx.drawImage(k.cv, (W - k.S) / 2, y, k.S, k.S); }
+    y += 172;
+    y += 14; texto('Emitido em ' + r.emitido, W / 2, '400', 12, '#6B665C', 'center');
     return y + 24;
   }
   const medidor = document.createElement('canvas').getContext('2d');
@@ -870,7 +986,7 @@ async function salvarLocacao(forcar) {
     const loc = Object.assign({}, antigo || {}, {
       id: fs.id || uid(), cliente_id: cli.id, cliente_nome: nome, cliente_telefone: tel, endereco: end,
       itens: itensFinal,
-      data_retirada: fs.retirada, data_devolucao_prevista: fs.devolucao, data_devolucao_real: antigo ? antigo.data_devolucao_real || null : null, entregue_em: antigo ? antigo.entregue_em || null : null,
+      data_retirada: fs.retirada, data_devolucao_prevista: fs.devolucao, data_devolucao_real: antigo ? antigo.data_devolucao_real || null : null, entregue_em: antigo ? antigo.entregue_em || null : null, conf: antigo && antigo.conf ? antigo.conf : undefined,
       valor_base: base, dias: dias, percentual_acrescimo: R.percentualAcrescimo(dias), valor_total: R.calcularValorTotal(base, dias),
       observacoes: fs.obs.trim(), criado_em: antigo ? antigo.criado_em : new Date().toISOString(),
     });
@@ -1023,6 +1139,7 @@ VIEWS.financeiro = function () {
   h += '<div class="monthnav"><button class="iconbtn" data-act="mesAnt" aria-label="Mês anterior">' + ic('chevronLeft', 24) + '</button><strong>' + mesLabel(mesRef) + (mesRef === mesRefAtual() ? ' (atual)' : '') + '</strong><button class="iconbtn" data-act="mesProx" aria-label="Próximo mês">' + ic('chevronRight', 24) + '</button></div>';
   h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês</div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(resultado) + '</div>' +
     '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Despesas', gastos, 'var(--danger)') + '</div></div>';
+  h += pizzaFinanceiro(recebido, desp);
   h += '<div class="sheet" style="margin-bottom:28px"><div class="srow" style="justify-content:space-between"><div class="grow"><div style="font-weight:600">A receber de clientes</div><div class="sub">Soma de todas as locações, não só deste mês</div></div><span class="mono" style="font-size:17px;color:' + (aReceber > 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(aReceber) + '</span></div></div>';
   h += '<section class="section"><h2 class="sec">Despesas do mês</h2>' + (desp.length
     ? '<div class="sheet">' + desp.map((d) => '<div class="srow" style="justify-content:space-between"><div class="grow"><div class="title">' + esc(d.categoria || 'Despesa') + '</div>' + (d.descricao ? '<div class="sub">' + esc(d.descricao) + '</div>' : '') + '<div class="sub mono" style="font-size:12.5px">' + fmtBR(d.data) + '</div></div><span class="mono c-danger" style="font-size:15.5px">' + money(d.valor) + '</span></div>').join('') + '</div>'
@@ -1083,6 +1200,12 @@ const ACT = {
   abrirBackup: () => ir('backup', {}),
   abrirInstalar: () => ir('instalar', {}),
   waRota: (d, el) => { const l = S.locacoes.find((x) => x.id === d.id); if (l && el) el.href = waLink(l.cliente_telefone, msgRota(l, d.tipo, !!d.vespera)); return true; },
+  conferir: async (d) => {
+    const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
+    const conf = JSON.parse(JSON.stringify(l.conf || {})); const lista = conf[d.lista] || (conf[d.lista] = {});
+    if (lista[d.k]) delete lista[d.k]; else lista[d.k] = true;
+    const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
+  },
   marcarEntregue: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     const feito = !l.entregue_em;
