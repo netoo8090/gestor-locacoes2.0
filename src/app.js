@@ -113,7 +113,7 @@ function lerCopia(arq) {
     const n = (d.locacoes || []).length;
     dialogo({ titulo: 'Restaurar cópia de ' + quando, texto: 'A cópia tem ' + n + (n === 1 ? ' locação' : ' locações') + '. Ela vai substituir tudo o que está neste celular agora.', botoes: [{ label: 'Cancelar' }, { label: 'Restaurar', cls: 'btn-primary', acao: () => {
       COLS.forEach((c) => { real[c] = Array.isArray(d[c]) ? d[c] : []; });
-      demo = null; S = real; corrigirTipos(); salvarLocal(); setTab('inicio'); toast('Cópia restaurada');
+      demo = null; S = real; corrigirTipos(); numerarLocacoes(real); salvarLocal(); setTab('inicio'); toast('Cópia restaurada');
     } }] });
   };
   rd.onerror = () => toast('Não foi possível ler o arquivo.');
@@ -129,6 +129,25 @@ function produtos() { return S.produtos.slice().sort((a, b) => String(a.tipo).lo
 function clientes() { return S.clientes.slice().sort((a, b) => String(a.nome).localeCompare(b.nome)); }
 /* Jogo completo: item próprio, com preço próprio por diária. Usa 1 mesa + 4 cadeiras do estoque. */
 const PRECO_JOGO_PADRAO = 12;
+/* ---------- Numeração das locações (o recibo usa o mesmo número) ---------- */
+const NUM_INICIO_PADRAO = 1001;
+function cfgNum() { const c = S.config.find((x) => x.id === 'numeracao') || {}; return { inicio: Number(c.inicio) > 0 ? Math.floor(Number(c.inicio)) : NUM_INICIO_PADRAO }; }
+function ordemCriacao(a, b) { return String(a.criado_em || a.data_retirada || '').localeCompare(String(b.criado_em || b.data_retirada || '')) || String(a.id).localeCompare(String(b.id)); }
+function proxNumero(st) { st = st || S; const ini = (st.config.find((x) => x.id === 'numeracao') || {}).inicio || NUM_INICIO_PADRAO; return Math.max(Number(ini) - 1, ...st.locacoes.map((l) => Number(l.numero) || 0)) + 1; }
+/** Dá número às locações que ainda não têm, pela ordem em que foram criadas. */
+function numerarLocacoes(st) {
+  const sem = st.locacoes.filter((l) => !l.numero).sort(ordemCriacao);
+  if (!sem.length) return false;
+  sem.forEach((l) => { l.numero = proxNumero(st); });
+  return true;
+}
+function renumerarTudo(inicio) {
+  const cfg = Object.assign({}, real.config.find((x) => x.id === 'numeracao') || {}, { id: 'numeracao', inicio: inicio });
+  real.config = real.config.filter((x) => x.id !== 'numeracao').concat([cfg]);
+  real.locacoes.slice().sort(ordemCriacao).forEach((l, i) => { l.numero = inicio + i; });
+  salvarLocal();
+}
+function numTxt(l) { return 'Nº ' + pad4(l.numero || l.recibo_numero || 0); }
 function cfgJogo() {
   const c = S.config.find((x) => x.id === 'jogo') || {};
   const prods = produtos();
@@ -664,7 +683,16 @@ VIEWS.instalar = function () {
   return { titulo: 'Usar pelo ícone', html: h };
 };
 
-VIEWS.backup = function () { return { titulo: 'Cópia de segurança', html: blocoBackup() }; };
+VIEWS.backup = function (p) {
+  if (!p.fs) p.fs = { inicio: String(cfgNum().inicio) };
+  const prox = proxNumero(real);
+  const h = '<section class="section"><h2 class="sec">Numeração das locações</h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '</b>.</p>' +
+    '<label class="field" style="margin-top:12px"><span>Começar a contagem em</span><input class="input mono" data-f="inicio" inputmode="numeric" value="' + esc(p.fs.inicio) + '"></label>' +
+    '<p class="erro" id="f-erro" role="alert"></p>' + btn('Renumerar todas as locações', 'renumerar', { cls: 'btn-outline btn-block', icon: 'pound' }) +
+    '<p class="help" style="margin:8px 0 0">As locações que já existem são numeradas de novo, em ordem de criação, a partir desse número.</p></div></section>' +
+    '<section class="section"><h2 class="sec">Cópia de segurança</h2>' + blocoBackup() + '</section>';
+  return { titulo: 'Ajustes', html: h };
+};
 
 VIEWS.inicio = function () {
   const hoje = hojeISO();
@@ -675,7 +703,7 @@ VIEWS.inicio = function () {
   const atrasadas = comSt.filter((l) => l.status === 'atrasada');
 
   let h = '<div class="brand"><h1 class="sr">Batalha\'s Locações, início</h1><img src="__LOGO240__" alt="Batalha\'s Locações" width="56" height="56">' +
-    (S === real ? '<button class="iconbtn brand-cfg" data-act="abrirBackup" aria-label="Cópia de segurança' + (copiaAtrasada() ? ' (faça uma cópia nova)' : '') + '">' + ic('cogOutline', 24) + (copiaAtrasada() ? '<i class="dot" aria-hidden="true"></i>' : '') + '</button>' : '') + '</div>';
+    (S === real ? '<button class="iconbtn brand-cfg" data-act="abrirBackup" aria-label="Ajustes' + (copiaAtrasada() ? ' (faça uma cópia de segurança)' : '') + '">' + ic('cogOutline', 24) + (copiaAtrasada() ? '<i class="dot" aria-hidden="true"></i>' : '') + '</button>' : '') + '</div>';
   if (!prods.length) {
     h += '<div class="section">' + vazioBox('Cadastre suas mesas e cadeiras no Estoque para começar a controlar as locações.', 'tableFurniture',
       '<div class="stack" style="width:100%">' + btn('Cadastrar no Estoque', 'novoProduto', { icon: 'plus' }) +
@@ -748,7 +776,7 @@ VIEWS.locacao = function (p) {
   if (l.observacoes) h += '<h2 class="sec">Observações</h2><div class="card" style="margin-bottom:20px;white-space:pre-line">' + esc(l.observacoes) + '</div>';
   h += '<div class="stack">' + (st === 'concluida' ? btn('Reabrir locação', 'reabrir', { cls: 'btn-outline', icon: 'calendarRefreshOutline', id: l.id }) : '') +
     btn('Editar locação', 'editLoc', { cls: 'btn-outline', icon: 'pencilOutline', id: l.id }) + btn('Excluir locação', 'excluirLoc', { cls: 'btn-danger', icon: 'trashCanOutline', id: l.id }) + '</div>';
-  return { titulo: 'Locação', html: h };
+  return { titulo: 'Locação ' + numTxt(l), html: h };
 };
 
 /* ---------- Recibo ---------- */
@@ -765,7 +793,7 @@ function dadosRecibo(l) {
   if (!comValores) linhas.forEach((x) => { x.valor = null; });
   const acres = (Number(l.valor_total) || 0) - (Number(l.valor_base) || 0);
   return {
-    numero: pad4(l.recibo_numero || 0), cliente: l.cliente_nome || '', tel: fmtTel(l.cliente_telefone), end: l.endereco || '',
+    numero: pad4(l.numero || l.recibo_numero || 0), cliente: l.cliente_nome || '', tel: fmtTel(l.cliente_telefone), end: l.endereco || '',
     retirada: fmtBR(l.data_retirada), devolucao: fmtBR(l.data_devolucao_prevista), periodo: l.dias + (l.dias > 1 ? ' diárias' : ' diária'),
     linhas: linhas, acrescimo: comValores && acres > 0.004 ? { txt: 'Acréscimo (+' + l.percentual_acrescimo + '%)', valor: acres } : null,
     total: Number(l.valor_total) || 0, emitido: fmtBR(hojeISO()),
@@ -1052,6 +1080,7 @@ async function salvarLocacao(forcar) {
       data_retirada: fs.retirada, data_devolucao_prevista: fs.devolucao, data_devolucao_real: antigo ? antigo.data_devolucao_real || null : null, entregue_em: antigo ? antigo.entregue_em || null : null, conf: antigo && antigo.conf ? antigo.conf : undefined,
       valor_base: base, dias: dias, percentual_acrescimo: R.percentualAcrescimo(dias), valor_total: R.calcularValorTotal(base, dias),
       observacoes: fs.obs.trim(), criado_em: antigo ? antigo.criado_em : new Date().toISOString(),
+      numero: antigo && antigo.numero ? antigo.numero : proxNumero(),
     });
     await put('locacoes', loc);
     const sinal = parseNum(fs.sinal) || 0;
@@ -1270,6 +1299,13 @@ const ACT = {
   },
   copiaSeguranca: () => fazerCopia(),
   abrirBackup: () => ir('backup', {}),
+  renumerar: () => {
+    const n = Math.floor(parseNum(fsAtual().inicio));
+    if (!(n >= 1 && n <= 999999)) return erroForm('Escolha um número entre 1 e 999999.');
+    const total = real.locacoes.length;
+    dialogo({ titulo: 'Renumerar a partir de ' + numTxt({ numero: n }), texto: total ? 'As ' + total + ' locações ficam com números de ' + pad4(n) + ' a ' + pad4(n + total - 1) + '. Recibos já enviados aos clientes continuam com o número antigo.' : 'A primeira locação será a ' + numTxt({ numero: n }) + '.',
+      botoes: [{ label: 'Cancelar' }, { label: 'Renumerar', cls: 'btn-primary', acao: () => { renumerarTudo(n); render(); toast('Locações renumeradas a partir de ' + numTxt({ numero: n })); } }] });
+  },
   abrirInstalar: () => ir('instalar', {}),
   waRota: (d, el) => { const l = S.locacoes.find((x) => x.id === d.id); if (l && el) el.href = waLink(l.cliente_telefone, msgRota(l, d.tipo, !!d.vespera)); return true; },
   conferir: async (d) => {
@@ -1310,7 +1346,7 @@ const ACT = {
   novaDespesa: () => ir('despesaForm', {}),
   mesAnt: () => { mesRef = mesAdj(mesRef, -1); render(); },
   mesProx: () => { mesRef = mesAdj(mesRef, 1); render(); },
-  entrarDemo: () => { demo = dadosExemplo(); S = demo; setTab('inicio'); toast('Dados de exemplo carregados. Nada é salvo.'); },
+  entrarDemo: () => { demo = dadosExemplo(); numerarLocacoes(demo); S = demo; setTab('inicio'); toast('Dados de exemplo carregados. Nada é salvo.'); },
   sairDemo: () => { demo = null; S = real; setTab('inicio'); },
 
   devolver: (d) => dialogo({ titulo: 'Marcar como recolhido', texto: 'Os itens voltam para o estoque a partir de hoje.', botoes: [{ label: 'Cancelar' }, { label: 'Confirmar', cls: 'btn-primary', acao: () => tentar(async () => {
@@ -1328,10 +1364,7 @@ const ACT = {
   editJogo: () => ir('jogoForm', {}),
   gerarRecibo: (d) => tentar(async () => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
-    if (!l.recibo_numero) {
-      const prox = S.locacoes.reduce((m, x) => Math.max(m, Number(x.recibo_numero) || 0), 0) + 1;
-      await put('locacoes', Object.assign({}, l, { recibo_numero: prox }));
-    }
+    if (!l.numero) await put('locacoes', Object.assign({}, l, { numero: proxNumero() }));
     ir('recibo', { id: d.id });
   }),
   enviarRecibo: async () => {
@@ -1584,7 +1617,7 @@ function dadosExemplo() {
 /* ================= Início ================= */
 function iniciar() {
   const h = location.hash.slice(1); if (TABS.some((t) => t[0] === h)) tab = h;
-  modo = 'local'; carregarLocal(); corrigirTipos(); render(true);
+  modo = 'local'; carregarLocal(); corrigirTipos(); if (numerarLocacoes(real)) salvarLocal(); render(true);
   // Pede ao navegador para não apagar os dados sozinho quando faltar espaço.
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => null); } catch (e) { /* ignora */ }
   // Funciona sem internet depois da primeira visita.
