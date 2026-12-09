@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F5E6E0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Bru Designer">
+<meta name="application-name" content="Bru Designer">
+<title>Bru Designer</title>
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Jost:wght@400;500&family=Italiana&family=Pinyon+Script&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+:root{
+  --bg:#F5E6E0; --pill:#EDD3CA; --line:#E4C3B9; --line2:#E8CEC5;
+  --wine:#6A1626; --ink:#4E0F1C; --mut:#8A5A5E; --soft:#A57B7E;
+  --cream:#FCF1EC; --field:#FBF2EE; --err:#A3202F;
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Jost,system-ui,sans-serif;font-size:15px;line-height:1.4}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+.wrap{max-width:480px;margin:0 auto;position:relative;min-height:100vh;overflow-x:hidden}
+.wm{position:fixed;width:min(320px,80vw);left:max(-50px,calc(50% - 290px));bottom:40px;opacity:.06;pointer-events:none;color:var(--wine);z-index:0}
+main{position:relative;z-index:1;padding:calc(18px + var(--safe-t)) 18px calc(110px + var(--safe-b))}
+.num{font-family:Marcellus,serif;font-variant-numeric:lining-nums tabular-nums;letter-spacing:.01em}
+.nm{font-family:Marcellus,serif;font-weight:400}
+.cap{font-family:Italiana,serif;letter-spacing:.3em;font-size:14px;color:var(--wine);text-transform:uppercase}
+.lbl{font-family:Italiana,serif;letter-spacing:.2em;font-size:12px;color:var(--mut);text-transform:uppercase;margin:0 0 4px;display:block}
+.sc{font-family:'Pinyon Script',cursive;color:var(--wine);line-height:1;font-weight:400}
+.s{font-size:12.5px;color:var(--mut)}
+.top{display:flex;justify-content:space-between;align-items:flex-start}
+.logo{width:112px;height:93px;color:var(--wine);display:block;margin-left:-2px}
+.ibtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--wine);font-size:22px}
+.ibtn:active{background:var(--pill)}
+.title{position:relative;margin:14px 0 4px}
+.title .sc{font-size:56px;display:block;margin-top:-2px;padding-left:4px}
+.curve{position:absolute;right:0;bottom:10px;width:130px;height:30px;color:var(--wine)}
+.star{position:absolute;width:14px;height:14px;fill:var(--wine)}
+
+/* semana */
+.week{display:flex;align-items:center;gap:2px;margin:14px -6px 18px}
+.week .arr{width:32px;height:56px;color:var(--mut);font-size:18px;flex:none;display:grid;place-items:center}
+.days{display:flex;flex:1;gap:2px}
+.day{flex:1;border-radius:24px;padding:7px 0 6px;text-align:center;font-size:10.5px;letter-spacing:.06em;color:var(--mut);min-height:56px;position:relative}
+.day b{display:block;font-family:Marcellus,serif;font-weight:400;font-size:18px;color:var(--ink);letter-spacing:0}
+.day.on{background:var(--wine);color:#E9C9C1}
+.day.on b{color:var(--cream)}
+.day.today:not(.on) b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.day i.dot{display:block;width:4px;height:4px;border-radius:50%;background:var(--wine);margin:3px auto 0}
+.day.on i.dot{background:var(--cream)}
+.day i.dot.no{background:transparent}
+
+/* pílulas */
+.pl{display:flex;align-items:center;background:var(--pill);border-radius:40px;margin-bottom:10px;min-height:56px;box-shadow:inset 0 0 0 1px var(--line);width:100%;text-align:left;position:relative}
+.pl .ic{width:52px;display:flex;justify-content:center;color:var(--wine);flex:none}
+.pl .ic svg{width:28px;height:28px}
+.pl .bar{width:1px;height:28px;background:var(--wine);opacity:.45;margin-right:14px;flex:none}
+.pl .tx{flex:1;min-width:0;padding:8px 0;line-height:1.3}
+.pl .tx b{font-family:Marcellus,serif;font-weight:400;font-size:16px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .tx .s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .vp{background:var(--wine);color:var(--cream);border-radius:40px;padding:0 17px;align-self:stretch;display:flex;align-items:center;font-size:17px;flex:none;margin:3px}
+.pl .vl{font-size:16px;padding:0 16px;flex:none}
+.pl.done{background:transparent;box-shadow:inset 0 0 0 1px #DDBAB0}
+.pl.done .tx,.pl.done .vl,.pl.done .ic{color:var(--soft)}
+.pl.done .tx b{text-decoration:line-through;text-decoration-thickness:1px}
+.pl.sel{background:var(--wine);color:var(--cream);box-shadow:none}
+.pl.sel .ic{color:var(--cream)} .pl.sel .bar{background:var(--cream)}
+.pl .ck{width:22px;margin-right:14px;flex:none;font-size:18px;opacity:0}
+.pl.sel .ck{opacity:1}
+
+.btn{background:var(--wine);color:var(--cream);border-radius:40px;min-height:48px;padding:0 22px;font-size:14.5px;letter-spacing:.03em;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:500}
+.btn:active{background:var(--ink)}
+.btn.ghost{background:transparent;color:var(--wine);box-shadow:inset 0 0 0 1px var(--wine)}
+.btn.full{width:100%}
+.btn i{font-size:19px}
+.link{color:var(--wine);font-size:13.5px;display:inline-flex;align-items:center;gap:4px;min-height:44px;font-weight:500}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:14px 2px 0}
+.foot .num{font-size:26px;color:var(--wine);line-height:1.1}
+
+.empty{text-align:center;padding:26px 10px 10px}
+.empty .sc{font-size:46px;display:block}
+.empty p{color:var(--mut);margin:6px 0 16px}
+
+.banner{display:flex;gap:10px;align-items:center;background:var(--field);border-radius:18px;padding:10px 12px 10px 16px;box-shadow:inset 0 0 0 1px var(--line2);margin:0 0 16px;font-size:13.5px}
+.banner span{flex:1}
+
+/* listas */
+.row{display:flex;align-items:center;gap:12px;padding:13px 4px;border-top:1px solid var(--line2);width:100%;text-align:left;min-height:56px}
+.row:last-child{border-bottom:1px solid var(--line2)}
+.row .tx{flex:1;min-width:0}
+.row .tx b{font-family:Marcellus,serif;font-weight:400;font-size:16.5px;display:block}
+.row .chev{color:var(--soft);font-size:18px}
+.sec{display:flex;justify-content:space-between;align-items:center;margin:22px 2px 6px}
+.sec .lbl{margin:0;color:var(--wine)}
+
+.field{display:block;margin:0 0 14px}
+.f{display:block;width:100%;background:var(--field);border:0;border-radius:18px;padding:13px 16px;font-size:16px;box-shadow:inset 0 0 0 1px #EBD2C9;min-height:48px;-webkit-appearance:none;appearance:none}
+.f:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--wine)}
+textarea.f{min-height:84px;resize:vertical}
+.f::placeholder{color:#B99A9A}
+.err{color:var(--err);font-size:13px;margin:6px 4px 0;display:none}
+.err.show{display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border-radius:30px;padding:0 16px;min-height:40px;box-shadow:inset 0 0 0 1px var(--line);background:var(--pill);font-size:14px}
+.chip[aria-pressed=true]{background:var(--wine);color:var(--cream);box-shadow:none}
+
+.big{text-align:center;margin:18px 0 4px}
+.big>.num{font-size:46px;color:var(--wine);line-height:1.15;display:block}
+.big>.num small{font-size:24px}
+.split{display:flex;justify-content:center;gap:18px;font-size:13.5px}
+.split .out{color:var(--mut)}
+.mnav{display:flex;align-items:center;gap:2px}
+
+.stats{display:flex;text-align:center;margin:4px 0 16px}
+.stats>div{flex:1}
+.stats .num{font-size:30px;color:var(--wine)}
+.stats .sep{flex:0 0 1px;background:var(--line)}
+
+/* barra de baixo */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line2);padding-bottom:var(--safe-b)}
+nav.tabs .in{max-width:480px;margin:0 auto;display:flex;justify-content:space-around}
+nav.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 0 9px;font-size:11.5px;color:#B08A8B;letter-spacing:.04em;min-height:56px}
+nav.tabs button i{font-size:22px}
+nav.tabs button[aria-current=page]{color:var(--wine)}
+nav.tabs button[aria-current=page]::after{content:"";width:4px;height:4px;border-radius:50%;background:var(--wine)}
+.wave{position:absolute;top:0;left:0;width:110px;height:78px;z-index:0;pointer-events:none}
+
+/* folha (bottom sheet) */
+.ov{position:fixed;inset:0;background:rgba(58,14,24,.32);z-index:20;display:flex;align-items:flex-end;justify-content:center;animation:fade .18s ease-out}
+.sheet{background:var(--bg);width:100%;max-width:480px;max-height:94vh;overflow-y:auto;border-radius:30px 30px 0 0;padding:10px 18px calc(22px + var(--safe-b));position:relative;animation:up .26s cubic-bezier(.2,.8,.2,1);overscroll-behavior:contain}
+.sheet.tall{min-height:94vh}
+.grab{width:40px;height:4px;border-radius:4px;background:#DDBDB3;margin:0 auto 6px}
+.shead{display:flex;justify-content:space-between;align-items:flex-start}
+.shead .sc{font-size:50px;display:block;margin-top:-4px}
+.actions{display:flex;gap:10px;margin-top:10px}
+.actions .btn{flex:1}
+.conf{z-index:30}
+.conf .sheet{padding-top:22px}
+.conf p{font-size:16px;margin:0 0 18px}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}}
+.toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--cream);padding:11px 18px;border-radius:30px;font-size:14px;z-index:40;box-shadow:0 6px 20px rgba(78,15,28,.25);animation:up .2s ease-out;white-space:nowrap}
+.svcedit{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.svcedit .icb{width:48px;height:48px;border-radius:50%;background:var(--pill);box-shadow:inset 0 0 0 1px var(--line);display:grid;place-items:center;color:var(--wine);flex:none}
+.svcedit .icb svg{width:26px;height:26px}
+.svcedit .f{min-height:48px}
+.svcedit .pr{width:96px;flex:none}
+.results{margin:-6px 0 12px}
+.results button{display:block;width:100%;text-align:left;padding:11px 16px;border-bottom:1px solid var(--line2);min-height:46px}
+.results button b{font-family:Marcellus,serif;font-weight:400}
+.picked{display:flex;align-items:center;justify-content:space-between;background:var(--field);border-radius:18px;padding:6px 6px 6px 16px;box-shadow:inset 0 0 0 1px #EBD2C9;margin-bottom:14px;min-height:48px}
+.picked b{font-family:Marcellus,serif;font-weight:400;font-size:16.5px}
+.totalrow{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px;gap:10px}
+.totalrow .num{font-size:28px;color:var(--wine)}
+.taxa{border-top:1px dashed #D9B5AA;padding-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mut);min-height:44px}
+.sw{width:44px;height:26px;border-radius:20px;background:#DDBDB3;position:relative;flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked=true]{background:var(--wine)}
+.sw[aria-checked=true]::after{transform:translateX(18px)}
+.note{background:var(--field);border-radius:16px;padding:12px 14px;font-size:14px;box-shadow:inset 0 0 0 1px var(--line2);white-space:pre-wrap}
+.help{font-size:13.5px;color:var(--mut);line-height:1.5}
+.help b{color:var(--ink);font-weight:500}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="logo" viewBox="0 0 565 470"><path fill="currentColor" fill-rule="evenodd" d="M420 468C414 468 407 466 404 465C403 464 402 464 402 464C401 464 394 460 390 458C374 448 363 433 359 414C358 408 358 404 358 393C357 375 357 375 356 376C353 378 343 384 342 384C342 384 341 384 339 385C335 388 327 392 326 392C326 392 325 393 323 393C277 415 235 422 205 412C182 405 169 386 166 359C165 347 169 336 175 332C183 329 188 337 189 356C190 368 192 375 195 382C208 408 248 416 291 401C300 398 305 396 311 393C313 392 315 391 316 391C320 389 346 376 352 372C353 371 354 370 355 370C356 370 356 369 356 369C357 368 357 358 356 346C356 332 355 281 355 220C355 168 355 168 354 166C352 158 349 157 338 156C333 156 332 156 332 154C332 152 332 152 340 152C357 151 368 149 380 145C383 144 386 144 386 144C387 145 387 154 387 210C387 267 387 276 388 280C391 306 404 318 429 318C455 318 469 302 471 269C472 260 472 169 471 166C469 159 466 157 454 156C449 156 448 156 448 154C448 152 449 152 458 152C472 151 483 149 495 145C500 144 502 143 503 144C504 145 504 145 504 226C504 317 504 310 506 314C509 318 514 320 523 320C526 320 526 320 526 322C526 324 528 324 499 324C475 324 473 324 472 324C472 323 472 320 472 309C472 300 471 294 471 294C471 295 470 296 470 298C460 321 436 332 405 327C396 326 385 322 382 319C381 318 380 319 380 319C380 321 380 357 381 357C381 357 383 356 384 356C396 350 408 347 420 346C446 342 476 352 489 368C500 382 504 408 498 426C489 449 471 463 446 468C441 469 425 469 420 468ZM449 461C454 460 461 458 464 457C465 456 466 456 466 456C467 456 472 453 474 452C505 430 504 385 473 364C465 358 458 356 445 353C440 352 424 353 417 354C406 355 395 358 384 362C380 364 380 363 380 371C380 414 391 441 412 453C417 457 423 459 430 461C435 462 442 462 449 461ZM189 324C188 323 188 321 189 321C189 320 191 320 194 320C205 319 209 317 210 309C212 305 212 170 211 166C209 159 206 157 194 156C189 156 188 156 188 154C188 152 189 152 195 152C209 152 222 150 234 145C239 144 242 144 243 144C243 145 243 146 243 159C243 168 244 174 244 174C244 174 245 172 246 170C255 152 269 144 290 144C314 144 329 155 334 174C336 184 335 193 331 198C324 207 309 207 301 198C296 192 296 180 301 173C306 166 318 164 325 169C328 171 329 171 327 167C321 155 308 148 291 148C262 148 246 165 244 198C243 206 243 306 244 310C246 317 250 319 261 320C265 320 265 320 266 321C266 322 266 324 265 324C264 324 189 324 189 324ZM2 323C1 323 1 315 1 264C1 205 1 204 3 146C3 134 4 120 4 112C4 92 4 88 6 79C11 51 27 29 52 15C55 13 63 9 63 9C63 9 65 9 68 8C80 3 93 1 109 1C122 2 128 3 143 7C158 11 176 24 185 36C192 45 199 59 201 68C206 88 203 112 194 130C183 152 162 166 128 172C118 174 118 174 109 174C78 174 64 164 64 142C64 127 70 119 83 120C96 121 102 126 108 143C112 154 114 158 120 160C123 162 128 163 131 162C140 160 149 157 157 153C188 138 204 102 196 68C187 35 158 13 118 11C110 10 98 14 85 19C83 20 76 24 74 26C60 36 48 54 42 76C42 77 42 79 41 80C40 84 37 103 36 117C35 125 35 188 35 189C36 190 42 190 76 190C124 190 123 190 135 192C166 200 181 222 181 256C181 296 162 317 121 323C114 324 112 324 55 324C2 324 2 324 2 323ZM87 319C118 314 133 298 136 267C137 259 136 242 135 235C134 231 133 230 133 228C126 209 113 198 91 194C85 193 80 193 57 193C35 193 35 193 35 194C35 195 35 318 35 319C35 320 80 320 87 319ZM535 140C535 140 534 139 534 138C532 127 521 116 511 114C507 113 506 112 508 112C521 108 531 99 534 87C535 83 536 83 537 87C538 96 545 104 554 108C556 110 557 110 562 111C564 112 564 112 558 114C553 116 547 120 544 124C540 128 538 132 536 139C536 140 535 141 535 140ZM410 126C406 125 405 124 407 122C408 120 408 120 410 120C412 121 415 121 416 120C417 119 417 118 416 118C412 120 411 119 408 118C405 116 404 110 406 105C408 103 412 101 415 102C416 103 416 103 418 102C420 102 423 102 424 104C424 106 424 120 423 121C421 126 416 127 410 126ZM219 120C219 119 219 119 219 108C219 95 218 96 222 96C225 96 225 96 225 100C225 103 225 103 228 102C236 100 242 110 236 117C234 120 229 121 227 120C226 119 226 119 225 120C223 120 220 120 219 120ZM244 120C243 119 243 103 244 102C245 102 249 102 250 103C250 103 250 103 252 103C255 102 255 102 255 105C255 107 255 108 253 108C250 109 250 110 250 115C250 120 250 120 247 120C245 120 245 120 244 120ZM265 120C257 117 256 107 264 103C270 100 278 104 278 111C278 118 272 122 265 120ZM287 120C287 120 286 119 286 117C285 115 284 112 282 109C280 102 280 102 283 102C287 102 287 102 289 108C290 112 290 112 291 109C293 102 293 102 296 102C298 102 299 102 300 105C301 107 301 108 301 108C301 109 301 110 302 110C302 112 303 111 304 107C305 103 306 102 308 102C311 102 312 103 311 106C310 107 309 110 308 114C305 120 305 120 302 120C299 120 299 120 298 116C297 114 296 112 296 112C296 112 295 114 294 117C294 118 293 120 293 120C292 120 288 120 287 120ZM330 120C325 117 324 109 328 104C330 102 334 101 337 102C338 103 338 103 338 100C338 96 339 95 343 96C345 96 345 96 345 106C345 111 345 116 345 117C345 119 345 120 344 120C343 120 340 120 339 120C338 119 338 119 337 120C335 120 332 120 330 120ZM356 120C352 118 350 115 350 111C350 101 365 99 368 108C370 113 369 113 363 113C358 113 357 113 358 114C358 115 361 115 363 114C365 114 368 116 367 118C366 120 359 121 356 120ZM376 120C373 119 372 118 373 115C374 114 374 114 377 115C379 116 380 116 381 116C382 115 381 114 378 113C374 112 373 110 373 107C374 103 380 100 386 103C388 104 388 104 387 106C386 108 386 108 383 108C382 107 380 107 380 107C379 108 380 108 382 109C386 110 388 112 388 114C388 119 382 122 376 120ZM394 120C393 119 393 104 394 103C394 102 398 102 399 103C400 103 400 119 399 120C398 120 395 120 394 120ZM430 120C429 119 429 103 430 103C431 102 434 102 435 103C436 103 436 103 438 103C441 101 445 102 446 105C448 106 448 108 448 114C448 120 448 120 445 120C442 120 441 120 441 114C441 109 441 108 439 108C437 108 436 109 436 115C436 119 436 119 435 120C435 120 431 120 430 120ZM458 120C450 117 451 105 459 102C464 101 469 103 470 108C472 113 471 113 465 113C460 113 459 113 460 114C461 115 463 116 464 115C467 114 467 114 468 115C470 116 470 117 468 118C466 120 461 121 458 120ZM477 120C476 120 476 119 476 111C476 103 476 103 477 102C478 102 480 102 482 103C483 103 483 103 484 103C487 101 488 102 488 105C488 107 488 108 486 108C483 109 483 109 483 115C483 118 482 119 482 120C482 120 478 120 477 120ZM270 114C273 112 272 108 268 108C266 108 265 109 265 111C265 114 268 116 270 114ZM337 115C338 114 338 113 338 111C338 108 335 106 333 108C331 111 333 116 337 115ZM230 114C232 113 232 110 230 108C227 105 223 111 227 114C227 115 229 115 230 114ZM416 113C417 112 417 109 416 108C414 107 412 107 411 109C410 113 414 116 416 113ZM362 109C362 108 361 107 360 107C358 107 357 108 357 109C358 109 358 109 360 109C361 109 362 109 362 109ZM464 109C465 107 461 106 460 108C459 109 459 109 462 109C463 109 464 109 464 109ZM394 100C392 98 393 95 396 95C399 94 401 97 399 100C397 101 396 101 394 100Z"/></symbol>
+<symbol id="i-brow" viewBox="0 0 32 32"><path d="M2 21 C8 12 18 10 30 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6 18.5 l1.6 -3 M10 16.5 l1.6 -3 M14 15 l1.6 -2.8 M18 14.3 l1.6 -2.5 M22 14.3 l1.4 -2.2 M26 14.6 l1.2 -1.8" stroke="currentColor" stroke-width=".9" stroke-linecap="round"/></symbol>
+<symbol id="i-lips" viewBox="0 0 32 32"><path d="M2 16 C7 10 12 12 16 13.5 C20 12 25 10 30 16 C25 23 7 23 2 16 Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 16 C10 17.6 22 17.6 30 16" fill="none" stroke="currentColor" stroke-width="1.1"/></symbol>
+<symbol id="i-brush" viewBox="0 0 32 32"><path d="M20 4 l8 8 l-9 9 l-8 -8 Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M11 13 L4 26 a2 2 0 0 0 2 2 L19 21" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M22 6 l-6 6 M25 9 l-6 6" stroke="currentColor" stroke-width=".9"/></symbol>
+<symbol id="i-hair" viewBox="0 0 32 32"><path d="M11 3 C6 11 15 17 10 29 M16 3 C11 11 20 17 15 29 M21 3 C16 11 25 17 20 29" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+<symbol id="i-home" viewBox="0 0 32 32"><path d="M5 15 L16 5 L27 15 M8 13 V27 H24 V13 M13 27 V19 H19 V27" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+<symbol id="star" viewBox="0 0 20 20"><path d="M10 0 C10.8 8 12 9.2 20 10 C12 10.8 10.8 12 10 20 C9.2 12 8 10.8 0 10 C8 9.2 9.2 8 10 0Z"/></symbol>
+<symbol id="curve" viewBox="0 0 220 40" preserveAspectRatio="none"><path d="M0 30 C60 34 120 20 170 24 C188 25 196 18 196 12 C196 6 190 4 186 9 C182 4 176 6 176 12 C176 20 188 26 200 30 C206 32 214 32 220 31" fill="none" stroke="currentColor" stroke-width="1"/></symbol>
+<symbol id="wave" viewBox="0 0 120 90" preserveAspectRatio="none"><path d="M0 0 H120 C90 6 70 30 40 34 C20 37 8 50 0 90 Z" fill="#6A1626"/></symbol>
+</defs></svg>
+
+<div class="wrap">
+  <svg class="wm" viewBox="0 0 565 470" aria-hidden="true"><use href="#logo"/></svg>
+  <main id="main"></main>
+</div>
+<nav class="tabs" aria-label="Seções"><div class="in">
+  <button data-tab="agenda"><i class="ti ti-calendar" aria-hidden="true"></i>Agenda</button>
+  <button data-tab="clientes"><i class="ti ti-users" aria-hidden="true"></i>Clientes</button>
+  <button data-tab="financeiro"><i class="ti ti-wallet" aria-hidden="true"></i>Financeiro</button>
+</div></nav>
+<input type="file" id="restoreInput" accept="application/json,.json" hidden>
+
+<script>
+/* ---------- dados ---------- */
+const KEY='bru-designer-v1';
+const PADRAO_SERVICOS=[
+  {id:'maq',nome:'Maquiagem',preco:100,icone:'brush'},
+  {id:'sob',nome:'Design de sobrancelha',preco:20,icone:'brow'},
+  {id:'hen',nome:'Design com henna',preco:35,icone:'brow'},
+  {id:'buc',nome:'Buço',preco:15,icone:'lips'}
+];
+const ICONES=['brush','brow','lips','hair'];
+function novoBanco(){return {versao:1,servicos:JSON.parse(JSON.stringify(PADRAO_SERVICOS)),taxa:5,clientes:[],horarios:[],despesas:[],ultimoBackup:null};}
+function carregar(){
+  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.servicos))return Object.assign(novoBanco(),s);}catch(e){}
+  return novoBanco();
+}
+let db=carregar();
+function salvar(){try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){toast('Não deu para salvar. Faça um backup agora.');}}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---------- utilidades ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>new Date(s+'T12:00:00');
+const hoje=()=>ymd(new Date());
+const DIAS=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+const DIAS_C=['DOM','SEG','TER','QUA','QUI','SEX','SÁB'];
+const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const brl=v=>'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const brlCurto=v=>{const n=Math.round(Number(v)||0);return Number.isInteger(Number(v))?'R$ '+n.toLocaleString('pt-BR'):brl(v);};
+const dataBR=s=>{const d=parse(s);return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`;};
+const dataCurta=s=>{const d=parse(s);return `${pad(d.getDate())}/${pad(d.getMonth()+1)}`;};
+const dataLonga=s=>{const d=parse(s);return `${DIAS[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]}`;};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lerValor=s=>{s=String(s||'').trim().replace(/[R$\s]/g,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return Number(s);};
+const valorInput=v=>(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const soDigitos=s=>String(s||'').replace(/\D/g,'');
+const fone=s=>{const d=soDigitos(s);if(d.length===11)return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;if(d.length===10)return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;return s||'';};
+const waLink=(tel,msg)=>{let d=soDigitos(tel);if(d.length<=11)d='55'+d;return `https://wa.me/${d}${msg?'?text='+encodeURIComponent(msg):''}`;};
+const mapa=end=>`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}`;
+const ic=(nome,cls='')=>`<svg class="${cls}" aria-hidden="true"><use href="#i-${nome}"/></svg>`;
+const cliente=id=>db.clientes.find(c=>c.id===id);
+const nomeCliente=h=>(cliente(h.clienteId)||{}).nome||h.clienteNome||'Cliente';
+const nomesServicos=h=>{const n=h.servicos.map(s=>s.nome.toLowerCase());return n.length>1?n.slice(0,-1).join(', ')+' e '+n[n.length-1]:n[0]||'';};
+const trechoEnd=e=>{if(!e)return '';const p=e.split(/[·,\-]/).map(x=>x.trim()).filter(Boolean);return p.length>1?p[p.length-1]:e;};
+
+/* ---------- estado ---------- */
+const INSTALADO=(()=>{try{return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;}catch(e){return false;}})();
+const st={tab:'agenda',dia:hoje(),mes:hoje().slice(0,7),busca:''};
+const $=s=>document.querySelector(s);
+const main=$('#main');
+
+/* ---------- avisos ---------- */
+let tTimer;
+function toast(msg){document.querySelectorAll('.toast').forEach(t=>t.remove());const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=msg;document.body.appendChild(t);clearTimeout(tTimer);tTimer=setTimeout(()=>t.remove(),2400);}
+function confirmar(msg,sim='Excluir',nao='Cancelar'){
+  return new Promise(res=>{
+    const ov=document.createElement('div');ov.className='ov conf';
+    ov.innerHTML=`<div class="sheet" role="alertdialog" aria-modal="true"><p>${esc(msg)}</p><div class="actions"><button class="btn ghost" data-r="0">${esc(nao)}</button><button class="btn" data-r="1">${esc(sim)}</button></div></div>`;
+    const fim=v=>{ov.remove();res(v);};
+    ov.addEventListener('click',e=>{if(e.target===ov)fim(false);const b=e.target.closest('[data-r]');if(b)fim(b.dataset.r==='1');});
+    document.body.appendChild(ov);ov.querySelector('[data-r="1"]').focus();
+  });
+}
+
+/* ---------- folhas ---------- */
+let folhaAtual=null;
+function abrirFolha(html,{alta=false,rotulo='Detalhes'}={}){
+  fecharFolha(true);
+  const ov=document.createElement('div');ov.className='ov';
+  ov.innerHTML=`<div class="sheet${alta?' tall':''}" role="dialog" aria-modal="true" aria-label="${esc(rotulo)}"><div class="grab"></div>${html}</div>`;
+  ov.addEventListener('click',e=>{if(e.target===ov)fecharFolha();if(e.target.closest('[data-fechar]'))fecharFolha();});
+  document.body.appendChild(ov);document.body.style.overflow='hidden';folhaAtual=ov;
+  return ov.querySelector('.sheet');
+}
+function fecharFolha(silencioso){if(folhaAtual){folhaAtual.remove();folhaAtual=null;}document.body.style.overflow='';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.conf'))fecharFolha();});
+const cabeca=(cap,script)=>`<div class="shead"><div><div class="cap" style="margin-top:8px">${cap}</div><span class="sc">${script}</span></div><button class="ibtn" data-fechar aria-label="Fechar"><i class="ti ti-x" aria-hidden="true"></i></button></div>`;
+
+/* ---------- navegação ---------- */
+function irPara(tab){st.tab=tab;document.querySelectorAll('nav.tabs button').forEach(b=>{if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});render();window.scrollTo(0,0);}
+document.querySelectorAll('nav.tabs button').forEach(b=>b.addEventListener('click',()=>irPara(b.dataset.tab)));
+function render(){({agenda:telaAgenda,clientes:telaClientes,financeiro:telaFinanceiro})[st.tab]();}
+
+/* ---------- AGENDA ---------- */
+function horariosDoDia(dia){return db.horarios.filter(h=>h.data===dia).sort((a,b)=>a.hora.localeCompare(b.hora));}
+function pilulaHorario(h){
+  const feito=h.status==='concluido';
+  const icone=feito?'<i class="ti ti-check" style="font-size:20px" aria-hidden="true"></i>':ic((h.servicos[0]||{}).icone||'brush');
+  const onde=trechoEnd(h.endereco);
+  return `<button class="pl${feito?' done':''}" data-h="${h.id}">
+    <span class="ic">${icone}</span><span class="bar"></span>
+    <span class="tx"><b>${esc(nomeCliente(h))}</b><span class="s">${esc(nomesServicos(h))}${feito?' · concluído':(onde?' · '+esc(onde):'')}</span></span>
+    ${feito?`<span class="vl num">${esc(h.hora)}</span>`:`<span class="vp num">${esc(h.hora)}</span>`}
+  </button>`;
+}
+function diasSemBackup(){if(!db.ultimoBackup)return Infinity;return Math.floor((Date.now()-new Date(db.ultimoBackup).getTime())/864e5);}
+function telaAgenda(){
+  const d=parse(st.dia);
+  const seg=new Date(d);seg.setDate(d.getDate()-((d.getDay()+6)%7));
+  let dias='';
+  for(let i=0;i<7;i++){const x=new Date(seg);x.setDate(seg.getDate()+i);const k=ymd(x);const tem=db.horarios.some(h=>h.data===k);
+    dias+=`<button class="day${k===st.dia?' on':''}${k===hoje()?' today':''}" data-dia="${k}" aria-label="${dataLonga(k)}${tem?', com horários':''}" ${k===st.dia?'aria-pressed="true"':''}>${DIAS_C[x.getDay()]}<b>${x.getDate()}</b><i class="dot${tem?'':' no'}"></i></button>`;}
+  const lista=horariosDoDia(st.dia);
+  const previsto=lista.reduce((s,h)=>s+(Number(h.valor)||0),0);
+  const temDados=db.horarios.length+db.clientes.length>0;
+  const semBk=diasSemBackup();
+  const aviso=temDados&&semBk>=7?`<div class="banner"><i class="ti ti-cloud-upload" style="font-size:20px;color:var(--wine)" aria-hidden="true"></i><span>${semBk===Infinity?'Você ainda não fez nenhum backup.':`Seu último backup foi há ${semBk} dias.`}</span><button class="link" id="bkAgora">Salvar agora</button></div>`:'';
+  const avisoIcone=!INSTALADO?`<div class="banner"><i class="ti ti-device-mobile" style="font-size:20px;color:var(--wine)" aria-hidden="true"></i><span>Use pelo ícone na tela inicial para não perder os dados.</span><button class="link" id="comoInstalar">Ver como</button></div>`:'';
+  main.innerHTML=`
+    <div class="top">
+      <svg class="logo" viewBox="0 0 565 470" role="img" aria-label="Bru brow designer"><use href="#logo"/></svg>
+      <button class="ibtn" id="ajustes" aria-label="Serviços e backup"><i class="ti ti-settings" aria-hidden="true"></i></button>
+    </div>
+    <div class="title">
+      <div class="cap">${DIAS[d.getDay()]} · ${d.getDate()} de</div>
+      <span class="sc">${MESES[d.getMonth()]}</span>
+      <svg class="curve" aria-hidden="true"><use href="#curve"/></svg>
+    </div>
+    <div class="week">
+      <button class="arr" id="semAnt" aria-label="Semana anterior"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+      <div class="days">${dias}</div>
+      <button class="arr" id="semProx" aria-label="Próxima semana"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+    </div>
+    ${st.dia!==hoje()?`<div style="text-align:right;margin:-12px 0 4px"><button class="link" id="irHoje"><i class="ti ti-calendar" aria-hidden="true"></i>Voltar para hoje</button></div>`:''}
+    ${avisoIcone}${aviso}
+    <div id="lista">${lista.length?lista.map(pilulaHorario).join(''):`<div class="empty"><span class="sc">dia livre</span><p>Nenhum horário marcado para ${st.dia===hoje()?'hoje':'este dia'}.</p></div>`}</div>
+    <div class="foot">
+      <div>${lista.length?`<span class="lbl">Previsto no dia</span><div class="num">${brl(previsto)}</div>`:''}</div>
+      <button class="btn" id="novoH"><i class="ti ti-plus" aria-hidden="true"></i>Novo horário</button>
+    </div>`;
+  main.querySelectorAll('.day').forEach(b=>b.onclick=()=>{st.dia=b.dataset.dia;telaAgenda();});
+  $('#semAnt').onclick=()=>{const x=parse(st.dia);x.setDate(x.getDate()-7);st.dia=ymd(x);telaAgenda();};
+  $('#semProx').onclick=()=>{const x=parse(st.dia);x.setDate(x.getDate()+7);st.dia=ymd(x);telaAgenda();};
+  const ih=$('#irHoje');if(ih)ih.onclick=()=>{st.dia=hoje();telaAgenda();};
+  $('#novoH').onclick=()=>formHorario({data:st.dia});
+  $('#ajustes').onclick=folhaAjustes;
+  const bk=$('#bkAgora');if(bk)bk.onclick=fazerBackup;
+  const ci=$('#comoInstalar');if(ci)ci.onclick=()=>{folhaAjustes();setTimeout(()=>{const a=document.getElementById('instalar');if(a)a.scrollIntoView({block:'center'});},60);};
+  main.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>detalheHorario(b.dataset.h));
+}
+
+/* ---------- detalhe do horário ---------- */
+function detalheHorario(id){
+  const h=db.horarios.find(x=>x.id===id);if(!h)return;
+  const c=cliente(h.clienteId);const feito=h.status==='concluido';
+  const base=h.servicos.reduce((s,x)=>s+x.preco,0)+(h.taxa||0);
+  const msg=`Oi, ${(nomeCliente(h)).split(' ')[0]}! Passando para confirmar seu horário de ${nomesServicos(h)} ${h.data===hoje()?'hoje':'no dia '+dataCurta(h.data)} às ${h.hora}. Até lá!`;
+  const el=abrirFolha(`
+    <div class="shead"><div><div class="cap" style="margin-top:8px">${feito?'Concluído':'Horário'}</div></div><button class="ibtn" data-fechar aria-label="Fechar"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+    <button class="nm" id="verCli" style="font-size:32px;color:var(--wine);line-height:1.1;text-align:left;margin:4px 0 2px">${esc(nomeCliente(h))}</button>
+    <div class="s" style="font-size:14px;margin-bottom:16px">${dataLonga(h.data)} · <span class="num">${esc(h.hora)}</span></div>
+    ${h.servicos.map(s=>`<div class="pl"><span class="ic">${ic(s.icone)}</span><span class="bar"></span><span class="tx"><b>${esc(s.nome)}</b></span><span class="vl num">${brl(s.preco)}</span></div>`).join('')}
+    ${h.taxa?`<div class="taxa"><span><i class="ti ti-home" aria-hidden="true" style="vertical-align:-2px"></i> Taxa de domicílio</span><span class="num">${brl(h.taxa)}</span></div>`:''}
+    <div class="totalrow"><div><span class="lbl">Total</span><span class="num">${brl(h.valor)}</span>${Math.abs(base-h.valor)>.001?`<div class="s">valor combinado (tabela: ${brl(base)})</div>`:''}</div></div>
+    ${h.endereco?`<span class="lbl" style="margin-top:12px">Endereço</span><a class="row" style="border-bottom:1px solid var(--line2);color:inherit;text-decoration:none" href="${mapa(h.endereco)}" target="_blank" rel="noopener"><span class="tx">${esc(h.endereco)}</span><span class="link"><i class="ti ti-map-pin" aria-hidden="true"></i>Mapa</span></a>`:''}
+    ${h.obs?`<span class="lbl" style="margin-top:14px">Anotação</span><div class="note">${esc(h.obs)}</div>`:''}
+    <div style="margin-top:20px;display:grid;gap:10px">
+      <button class="btn full" id="concluir"><i class="ti ${feito?'ti-arrow-back-up':'ti-check'}" aria-hidden="true"></i>${feito?'Desfazer conclusão':'Marcar como concluído'}</button>
+      ${c&&c.whats&&!feito?`<a class="btn ghost full" href="${waLink(c.whats,msg)}" target="_blank" rel="noopener" style="text-decoration:none"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i>Confirmar no WhatsApp</a>`:''}
+      <div class="actions" style="margin-top:0"><button class="btn ghost" id="editar"><i class="ti ti-pencil" aria-hidden="true"></i>Editar</button><button class="btn ghost" id="excluir"><i class="ti ti-trash" aria-hidden="true"></i>Excluir</button></div>
+    </div>`,{rotulo:'Horário'});
+  el.querySelector('#concluir').onclick=()=>{h.status=feito?'agendado':'concluido';salvar();fecharFolha();render();toast(feito?'Conclusão desfeita':'Concluído. Valor lançado no financeiro');};
+  el.querySelector('#editar').onclick=()=>formHorario(h);
+  el.querySelector('#excluir').onclick=async()=>{if(await confirmar(`Excluir o horário de ${nomeCliente(h)}?`)){db.horarios=db.horarios.filter(x=>x.id!==h.id);salvar();fecharFolha();render();toast('Horário excluído');}};
+  el.querySelector('#verCli').onclick=()=>{if(c)fichaCliente(c.id);};
+}
+
+/* ---------- novo / editar horário ---------- */
+function formHorario(orig={}){
+  const editando=!!orig.id;
+  const f={
+    clienteId:orig.clienteId||null,nova:null,
+    sel:new Set((orig.servicos||[]).map(s=>s.id)),
+    extra:(orig.servicos||[]).filter(s=>!db.servicos.find(x=>x.id===s.id)),
+    data:orig.data||st.dia,hora:orig.hora||'',endereco:orig.endereco||'',obs:orig.obs||'',
+    comTaxa:editando?!!orig.taxa:true,taxaValor:editando&&orig.taxa?orig.taxa:db.taxa,
+    manual:null
+  };
+  if(editando){const base=(orig.servicos||[]).reduce((s,x)=>s+x.preco,0)+(orig.taxa||0);if(Math.abs(base-orig.valor)>.001)f.manual=orig.valor;}
+  const lista=[...db.servicos,...f.extra];
+  const el=abrirFolha(`
+    ${cabeca(editando?'Editar':'Novo','horário')}
+    <span class="lbl">Cliente</span>
+    <div id="cliBox"></div>
+    <span class="err" id="eCli">Escolha a cliente ou cadastre uma nova.</span>
+    <span class="lbl" style="margin-top:14px">Serviços</span>
+    <div id="svcs">${lista.map(s=>`<button type="button" class="pl" data-s="${s.id}" aria-pressed="false"><span class="ic">${ic(s.icone)}</span><span class="bar"></span><span class="tx"><b>${esc(s.nome)}</b></span><span class="vl num">${brl(s.preco)}</span><i class="ti ti-check ck" aria-hidden="true"></i></button>`).join('')}</div>
+    <span class="err" id="eSvc">Marque pelo menos um serviço.</span>
+    <div class="grid2" style="margin-top:12px">
+      <label class="field"><span class="lbl">Dia</span><input class="f num" type="date" id="fData" value="${f.data}"></label>
+      <label class="field"><span class="lbl">Hora</span><input class="f num" type="time" id="fHora" value="${esc(f.hora)}"></label>
+    </div>
+    <span class="err" id="eQuando" style="margin-top:-8px;margin-bottom:10px">Informe o dia e a hora.</span>
+    <label class="field"><span class="lbl">Endereço</span><input class="f" id="fEnd" placeholder="Rua, número · bairro" value="${esc(f.endereco)}" autocomplete="street-address"></label>
+    <label class="field"><span class="lbl">Anotação (opcional)</span><input class="f" id="fObs" placeholder="Ex.: levar cílios postiços" value="${esc(f.obs)}"></label>
+    <div class="taxa"><span><i class="ti ti-home" aria-hidden="true" style="vertical-align:-2px"></i> Taxa de domicílio · <span class="num">${brl(f.taxaValor)}</span></span><button type="button" class="sw" id="fTaxa" role="switch" aria-checked="${f.comTaxa}" aria-label="Cobrar taxa de domicílio"></button></div>
+    <div class="totalrow">
+      <div style="flex:1"><span class="lbl">Total</span><div id="totBox"></div></div>
+      <button class="btn" id="salvarH">Salvar horário</button>
+    </div>`,{rotulo:'Novo horário'});
+
+  const cliBox=el.querySelector('#cliBox');
+  function desenharCliente(){
+    const c=f.clienteId&&cliente(f.clienteId);
+    if(c){cliBox.innerHTML=`<div class="picked"><b>${esc(c.nome)}</b><button type="button" class="link" id="trocaCli" style="padding:0 12px">Trocar</button></div>`;
+      cliBox.querySelector('#trocaCli').onclick=()=>{f.clienteId=null;desenharCliente();cliBox.querySelector('input').focus();};return;}
+    if(f.nova){cliBox.innerHTML=`<div class="picked"><b>${esc(f.nova.nome)}</b><button type="button" class="link" id="trocaCli" style="padding:0 12px">Trocar</button></div>
+      <label class="field"><span class="lbl">WhatsApp dela</span><input class="f num" id="novaWhats" type="tel" inputmode="tel" placeholder="(68) 99999-9999" value="${esc(f.nova.whats||'')}"></label>`;
+      cliBox.querySelector('#novaWhats').oninput=e=>f.nova.whats=e.target.value;
+      cliBox.querySelector('#trocaCli').onclick=()=>{f.nova=null;desenharCliente();};return;}
+    cliBox.innerHTML=`<div style="position:relative"><input class="f" id="busCli" placeholder="Digite o nome" autocomplete="off"><i class="ti ti-search" aria-hidden="true" style="position:absolute;right:16px;top:15px;color:#B99A9A"></i></div><div class="results" id="res"></div>`;
+    const inp=cliBox.querySelector('#busCli'),res=cliBox.querySelector('#res');
+    inp.oninput=()=>{
+      const q=inp.value.trim().toLowerCase();el.querySelector('#eCli').classList.remove('show');
+      if(!q){res.innerHTML='';return;}
+      const ach=db.clientes.filter(c=>c.nome.toLowerCase().includes(q)).slice(0,5);
+      res.innerHTML=ach.map(c=>`<button type="button" data-c="${c.id}"><b>${esc(c.nome)}</b> <span class="s">${esc(trechoEnd(c.endereco))}</span></button>`).join('')+
+        `<button type="button" id="criar"><i class="ti ti-plus" aria-hidden="true" style="color:var(--wine)"></i> Cadastrar “${esc(inp.value.trim())}” como nova cliente</button>`;
+      res.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{f.clienteId=b.dataset.c;const c=cliente(f.clienteId);if(c&&c.endereco&&!el.querySelector('#fEnd').value){el.querySelector('#fEnd').value=c.endereco;}desenharCliente();});
+      res.querySelector('#criar').onclick=()=>{f.nova={nome:inp.value.trim(),whats:''};desenharCliente();el.querySelector('#novaWhats').focus();};
+    };
+  }
+  desenharCliente();
+
+  const totBox=el.querySelector('#totBox');
+  const calc=()=>lista.filter(s=>f.sel.has(s.id)).reduce((t,s)=>t+s.preco,0)+(f.comTaxa?f.taxaValor:0);
+  function desenharTotal(){
+    if(f.manual!==null){
+      totBox.innerHTML=`<div style="display:flex;align-items:center;gap:6px"><input class="f num" id="vMan" inputmode="decimal" style="font-size:20px;max-width:150px;color:var(--wine)" value="${valorInput(f.manual)}" aria-label="Valor combinado"><button type="button" class="ibtn" id="vTab" aria-label="Voltar ao valor da tabela" style="font-size:18px"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></button></div><div class="s">tabela: ${brl(calc())}</div>`;
+      const v=totBox.querySelector('#vMan');v.oninput=()=>{const n=lerValor(v.value);f.manual=isNaN(n)?0:n;};
+      totBox.querySelector('#vTab').onclick=()=>{f.manual=null;desenharTotal();};
+    }else{
+      totBox.innerHTML=`<button type="button" style="display:flex;align-items:baseline;gap:8px" id="vEdit" aria-label="Editar valor"><span class="num" style="font-size:28px;color:var(--wine)">${brl(calc())}</span><i class="ti ti-pencil" aria-hidden="true" style="font-size:16px;color:var(--mut)"></i></button>`;
+      totBox.querySelector('#vEdit').onclick=()=>{f.manual=calc();desenharTotal();const v=totBox.querySelector('#vMan');v.focus();v.select();};
+    }
+  }
+  el.querySelectorAll('[data-s]').forEach(b=>{
+    const marca=()=>{const on=f.sel.has(b.dataset.s);b.classList.toggle('sel',on);b.setAttribute('aria-pressed',on);};marca();
+    b.onclick=()=>{f.sel.has(b.dataset.s)?f.sel.delete(b.dataset.s):f.sel.add(b.dataset.s);marca();el.querySelector('#eSvc').classList.remove('show');desenharTotal();};
+  });
+  const sw=el.querySelector('#fTaxa');sw.onclick=()=>{f.comTaxa=!f.comTaxa;sw.setAttribute('aria-checked',f.comTaxa);desenharTotal();};
+  desenharTotal();
+  ['#fData','#fHora'].forEach(s=>el.querySelector(s).addEventListener('input',()=>el.querySelector('#eQuando').classList.remove('show')));
+
+  el.querySelector('#salvarH').onclick=()=>{
+    const data=el.querySelector('#fData').value,hora=el.querySelector('#fHora').value;
+    let ok=true;
+    if(!f.clienteId&&!(f.nova&&f.nova.nome)){el.querySelector('#eCli').classList.add('show');ok=false;}
+    if(!f.sel.size){el.querySelector('#eSvc').classList.add('show');ok=false;}
+    if(!data||!hora){el.querySelector('#eQuando').classList.add('show');ok=false;}
+    if(!ok){el.querySelector('.err.show').scrollIntoView({behavior:'smooth',block:'center'});return;}
+    const endereco=el.querySelector('#fEnd').value.trim();
+    let cid=f.clienteId;
+    if(!cid){const c={id:uid(),nome:f.nova.nome,whats:f.nova.whats||'',endereco,obs:'',criado:hoje()};db.clientes.push(c);cid=c.id;}
+    else{const c=cliente(cid);if(c&&!c.endereco&&endereco)c.endereco=endereco;}
+    const servicos=lista.filter(s=>f.sel.has(s.id)).map(s=>({id:s.id,nome:s.nome,preco:s.preco,icone:s.icone}));
+    const taxa=f.comTaxa?f.taxaValor:0;
+    const valor=f.manual!==null?f.manual:servicos.reduce((t,s)=>t+s.preco,0)+taxa;
+    const reg={id:orig.id||uid(),clienteId:cid,clienteNome:cliente(cid).nome,data,hora,servicos,endereco,taxa,valor,obs:el.querySelector('#fObs').value.trim(),status:orig.status||'agendado'};
+    if(editando)db.horarios=db.horarios.map(x=>x.id===reg.id?reg:x);else db.horarios.push(reg);
+    salvar();fecharFolha();st.dia=data;if(st.tab!=='agenda')irPara('agenda');else render();toast(editando?'Horário atualizado':'Horário salvo');
+  };
+}
+
+/* ---------- CLIENTES ---------- */
+function resumoCliente(id){const hs=db.horarios.filter(h=>h.clienteId===id);const feitos=hs.filter(h=>h.status==='concluido');
+  const ult=hs.map(h=>h.data).sort().pop();return {hs,feitos,total:feitos.reduce((s,h)=>s+(Number(h.valor)||0),0),ult};}
+function telaClientes(){
+  const q=st.busca.trim().toLowerCase();
+  const lista=db.clientes.filter(c=>!q||c.nome.toLowerCase().includes(q)||soDigitos(c.whats).includes(soDigitos(q)||'§')).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  main.innerHTML=`
+    <div class="top"><div class="title" style="margin-top:6px"><div class="cap">Suas</div><span class="sc">clientes</span></div>
+    <svg class="star" style="position:static;margin:22px 14px 0 0" aria-hidden="true"><use href="#star"/></svg></div>
+    <div style="position:relative;margin:10px 0 6px"><input class="f" id="busca" placeholder="Buscar por nome ou telefone" value="${esc(st.busca)}" aria-label="Buscar cliente"><i class="ti ti-search" aria-hidden="true" style="position:absolute;right:16px;top:15px;color:#B99A9A"></i></div>
+    <div class="sec"><span class="lbl">${db.clientes.length} ${db.clientes.length===1?'cliente':'clientes'}</span><button class="link" id="novaC"><i class="ti ti-plus" aria-hidden="true"></i>Nova cliente</button></div>
+    <div id="lc">${lista.length?lista.map(c=>{const r=resumoCliente(c.id);return `<button class="row" data-c="${c.id}"><span class="tx"><b>${esc(c.nome)}</b><span class="s">${[trechoEnd(c.endereco),r.ult?'último horário '+dataCurta(r.ult):'sem horários'].filter(Boolean).map(esc).join(' · ')}</span></span><i class="ti ti-chevron-right chev" aria-hidden="true"></i></button>`;}).join(''):
+      (db.clientes.length?`<div class="empty"><p>Nenhuma cliente com esse nome.</p></div>`:`<div class="empty"><span class="sc">primeira cliente</span><p>Cadastre aqui ou direto ao marcar um horário.</p><button class="btn" id="novaC2"><i class="ti ti-plus" aria-hidden="true"></i>Nova cliente</button></div>`)}</div>`;
+  const b=$('#busca');b.oninput=()=>{st.busca=b.value;const pos=b.selectionStart;telaClientes();const nb=$('#busca');nb.focus();nb.setSelectionRange(pos,pos);};
+  $('#novaC').onclick=()=>formCliente();const n2=$('#novaC2');if(n2)n2.onclick=()=>formCliente();
+  main.querySelectorAll('[data-c]').forEach(x=>x.onclick=()=>fichaCliente(x.dataset.c));
+}
+function fichaCliente(id){
+  const c=cliente(id);if(!c)return;const r=resumoCliente(id);
+  const desde=c.criado?parse(c.criado):null;
+  const partes=c.nome.trim().split(/\s+/);const n1=partes.shift();const n2=partes.join(' ');
+  const hist=[...r.hs].sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));
+  const el=abrirFolha(`
+    <div class="shead"><button class="link" data-fechar><i class="ti ti-chevron-left" aria-hidden="true"></i>Clientes</button><button class="ibtn" id="edC" aria-label="Editar cliente"><i class="ti ti-pencil" aria-hidden="true"></i></button></div>
+    <div class="nm" style="font-size:36px;color:var(--wine);line-height:1.05;margin-top:6px">${esc(n1)}${n2?'<br>'+esc(n2):''}</div>
+    ${desde?`<span class="sc" style="font-size:32px;display:block;margin:2px 0 0 40px">desde ${MESES[desde.getMonth()]}${desde.getFullYear()!==new Date().getFullYear()?' de '+desde.getFullYear():''}</span>`:''}
+    ${c.whats?`<a class="btn full" style="margin:16px 0 18px;text-decoration:none" href="${waLink(c.whats)}" target="_blank" rel="noopener"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i>Chamar no WhatsApp</a>`:`<div class="s" style="margin:14px 0">Sem WhatsApp cadastrado.</div>`}
+    <div class="stats"><div><div class="num">${r.feitos.length}</div><span class="lbl">${r.feitos.length===1?'Visita':'Visitas'}</span></div><div class="sep"></div><div><div class="num">${brlCurto(r.total)}</div><span class="lbl">No total</span></div></div>
+    ${c.whats?`<span class="lbl">WhatsApp</span><div class="num" style="font-size:17px;margin-bottom:12px">${esc(fone(c.whats))}</div>`:''}
+    ${c.endereco?`<span class="lbl">Endereço</span><a class="row" style="border-bottom:1px solid var(--line2);color:inherit;text-decoration:none;margin-bottom:12px" href="${mapa(c.endereco)}" target="_blank" rel="noopener"><span class="tx">${esc(c.endereco)}</span><span class="link"><i class="ti ti-map-pin" aria-hidden="true"></i>Mapa</span></a>`:''}
+    ${c.obs?`<span class="lbl">Anotações</span><div class="note" style="margin-bottom:12px">${esc(c.obs)}</div>`:''}
+    <button class="btn ghost full" id="hC" style="margin:6px 0 4px"><i class="ti ti-calendar-plus" aria-hidden="true"></i>Marcar horário para ela</button>
+    <div class="sec"><span class="lbl">Histórico</span></div>
+    ${hist.length?hist.map(h=>`<button class="pl${h.status==='concluido'?'':' '}" data-h="${h.id}" style="${h.status==='concluido'?'':'background:var(--field)'}"><span class="ic">${ic((h.servicos[0]||{}).icone||'brush')}</span><span class="bar"></span><span class="tx"><b>${esc(h.servicos.map(s=>s.nome).join(' + '))}</b><span class="s num">${dataBR(h.data)}${h.status==='concluido'?'':' · agendado'}</span></span><span class="vl num">${brl(h.valor)}</span></button>`).join(''):`<p class="s">Nenhum horário ainda.</p>`}
+    <div style="text-align:center;margin-top:16px"><button class="link" id="exC" style="color:var(--mut)"><i class="ti ti-trash" aria-hidden="true"></i>Excluir cliente</button></div>`,{alta:true,rotulo:c.nome});
+  el.querySelector('#edC').onclick=()=>formCliente(c);
+  el.querySelector('#hC').onclick=()=>formHorario({clienteId:c.id,endereco:c.endereco,data:st.dia>=hoje()?st.dia:hoje()});
+  el.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>detalheHorario(b.dataset.h));
+  el.querySelector('#exC').onclick=async()=>{if(await confirmar(`Excluir ${c.nome}? Os horários dela continuam na agenda e no financeiro.`)){db.clientes=db.clientes.filter(x=>x.id!==c.id);salvar();fecharFolha();render();toast('Cliente excluída');}};
+}
+function formCliente(orig={}){
+  const ed=!!orig.id;
+  const el=abrirFolha(`
+    ${cabeca(ed?'Editar':'Nova','cliente')}
+    <label class="field"><span class="lbl">Nome</span><input class="f" id="cN" value="${esc(orig.nome||'')}" placeholder="Nome e sobrenome" autocomplete="name"><span class="err" id="eN">Escreva o nome da cliente.</span></label>
+    <label class="field"><span class="lbl">WhatsApp</span><input class="f num" id="cW" type="tel" inputmode="tel" value="${esc(fone(orig.whats||''))}" placeholder="(68) 99999-9999"></label>
+    <label class="field"><span class="lbl">Endereço</span><input class="f" id="cE" value="${esc(orig.endereco||'')}" placeholder="Rua, número · bairro"></label>
+    <label class="field"><span class="lbl">Anotações</span><textarea class="f" id="cO" placeholder="Tipo de pele, alergias, preferências">${esc(orig.obs||'')}</textarea></label>
+    <button class="btn full" id="cS">${ed?'Salvar alterações':'Salvar cliente'}</button>`,{rotulo:'Cliente'});
+  el.querySelector('#cN').oninput=()=>el.querySelector('#eN').classList.remove('show');
+  el.querySelector('#cS').onclick=()=>{
+    const nome=el.querySelector('#cN').value.trim();if(!nome){el.querySelector('#eN').classList.add('show');el.querySelector('#cN').focus();return;}
+    const dados={nome,whats:soDigitos(el.querySelector('#cW').value),endereco:el.querySelector('#cE').value.trim(),obs:el.querySelector('#cO').value.trim()};
+    let id=orig.id;
+    if(ed){Object.assign(cliente(id),dados);db.horarios.forEach(h=>{if(h.clienteId===id)h.clienteNome=nome;});}
+    else{id=uid();db.clientes.push({id,...dados,criado:hoje()});}
+    salvar();fecharFolha();if(st.tab==='clientes')render();fichaCliente(id);toast(ed?'Alterações salvas':'Cliente salva');
+  };
+}
+
+/* ---------- FINANCEIRO ---------- */
+function telaFinanceiro(){
+  const [y,m]=st.mes.split('-').map(Number);
+  const feitos=db.horarios.filter(h=>h.status==='concluido'&&h.data.startsWith(st.mes));
+  const desp=db.despesas.filter(d=>d.data.startsWith(st.mes)).sort((a,b)=>b.data.localeCompare(a.data));
+  const entrou=feitos.reduce((s,h)=>s+(Number(h.valor)||0),0);
+  const saiu=desp.reduce((s,d)=>s+(Number(d.valor)||0),0);
+  const sobrou=entrou-saiu;
+  // por serviço: o valor recebido (sem taxa) é dividido na proporção dos preços
+  const porS={};let taxas=0,nTaxas=0;
+  feitos.forEach(h=>{const t=h.taxa||0;const base=Math.max(0,(Number(h.valor)||0)-t);const soma=h.servicos.reduce((s,x)=>s+x.preco,0)||1;
+    if(t){taxas+=Math.min(t,Number(h.valor)||0);nTaxas++;}
+    h.servicos.forEach(x=>{const k=x.nome;porS[k]=porS[k]||{nome:x.nome,icone:x.icone,valor:0,n:0};porS[k].valor+=base*(x.preco/soma);porS[k].n++;});});
+  const servs=Object.values(porS).sort((a,b)=>b.valor-a.valor);
+  const porDia={};feitos.forEach(h=>{porDia[h.data]=(porDia[h.data]||0)+(Number(h.valor)||0);});
+  const diasL=Object.keys(porDia).sort().reverse();
+  const [inteiro,cent]=brl(Math.abs(sobrou)).split(',');
+  main.innerHTML=`
+    <svg class="wave" aria-hidden="true"><use href="#wave"/></svg>
+    <div class="top" style="position:relative"><div></div><svg viewBox="0 0 565 470" style="width:66px;height:55px;color:var(--wine)" aria-hidden="true"><use href="#logo"/></svg></div>
+    <div class="title" style="margin-top:22px;display:flex;justify-content:space-between;align-items:flex-end">
+      <div><div class="cap">Financeiro de</div><span class="sc">${MESES[m-1]}</span>${y!==new Date().getFullYear()?`<span class="num s">${y}</span>`:''}</div>
+      <div class="mnav"><button class="ibtn" id="mAnt" aria-label="Mês anterior"><i class="ti ti-chevron-left" aria-hidden="true"></i></button><button class="ibtn" id="mProx" aria-label="Próximo mês"><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+    </div>
+    <div class="big"><span class="lbl">${sobrou<0?'Faltou no mês':'Sobrou no mês'}</span><span class="num">${sobrou<0?'− ':''}${inteiro}<small>,${cent}</small></span>
+      <div class="split"><span>entrou <span class="num">${brl(entrou)}</span></span><span class="out">saiu <span class="num">${brl(saiu)}</span></span></div></div>
+    <svg aria-hidden="true" style="width:100%;height:22px;color:var(--wine);margin:6px 0 4px"><use href="#curve"/></svg>
+    <div class="sec"><span class="lbl">Entrou por serviço</span></div>
+    ${servs.length?servs.map(s=>`<div class="pl"><span class="ic">${ic(s.icone)}</span><span class="bar"></span><span class="tx"><b>${esc(s.nome)}</b><span class="s">${s.n} ${s.n===1?'atendimento':'atendimentos'}</span></span><span class="vp num">${brl(Math.round(s.valor*100)/100)}</span></div>`).join('')+
+      (nTaxas?`<div class="pl"><span class="ic">${ic('home')}</span><span class="bar"></span><span class="tx"><b>Taxas de domicílio</b><span class="s">${nTaxas} ${nTaxas===1?'visita':'visitas'}</span></span><span class="vp num">${brl(taxas)}</span></div>`:'')
+      :`<p class="s" style="margin:4px 2px 0">Quando ela marcar um horário como concluído, o valor aparece aqui.</p>`}
+    ${diasL.length?`<div class="sec"><span class="lbl">Dia a dia</span></div>${diasL.map(d=>`<div class="row"><span class="tx"><b>${dataLonga(d).replace(/^(\w)/,c=>c.toUpperCase())}</b></span><span class="num" style="font-size:16px">${brl(porDia[d])}</span></div>`).join('')}`:''}
+    <div class="sec"><span class="lbl">Despesas</span><button class="link" id="novaD"><i class="ti ti-plus" aria-hidden="true"></i>Lançar</button></div>
+    ${desp.length?desp.map(d=>`<div class="row"><span class="tx"><b>${esc(d.descricao)}</b><span class="s"><span class="num">${dataCurta(d.data)}</span>${d.categoria?' · '+esc(d.categoria):''}</span></span><span class="num" style="font-size:16px">${brl(d.valor)}</span><button class="ibtn" data-d="${d.id}" aria-label="Excluir despesa ${esc(d.descricao)}" style="font-size:18px;color:var(--soft)"><i class="ti ti-trash" aria-hidden="true"></i></button></div>`).join(''):`<p class="s" style="margin:4px 2px 0">Nenhuma despesa lançada em ${MESES[m-1]}.</p>`}`;
+  const muda=k=>{const d=new Date(y,m-1+k,1);st.mes=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;telaFinanceiro();};
+  $('#mAnt').onclick=()=>muda(-1);$('#mProx').onclick=()=>muda(1);
+  $('#novaD').onclick=formDespesa;
+  main.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const d=db.despesas.find(x=>x.id===b.dataset.d);if(d&&await confirmar(`Excluir a despesa “${d.descricao}”?`)){db.despesas=db.despesas.filter(x=>x.id!==d.id);salvar();telaFinanceiro();toast('Despesa excluída');}});
+}
+function formDespesa(){
+  const padraoData=st.mes===hoje().slice(0,7)?hoje():st.mes+'-01';
+  const cats=['Material','Combustível','Uber','Outros'];let cat='Material';
+  const el=abrirFolha(`
+    ${cabeca('Nova','despesa')}
+    <label class="field"><span class="lbl">O que foi</span><input class="f" id="dD" placeholder="Henna e pinças"><span class="err" id="eD">Escreva o que foi comprado ou pago.</span></label>
+    <div class="grid2"><label class="field"><span class="lbl">Valor</span><input class="f num" id="dV" inputmode="decimal" placeholder="0,00"><span class="err" id="eV">Informe um valor maior que zero.</span></label>
+    <label class="field"><span class="lbl">Dia</span><input class="f num" type="date" id="dT" value="${padraoData}"></label></div>
+    <span class="lbl">Tipo</span><div class="chips" style="margin-bottom:20px">${cats.map(c=>`<button type="button" class="chip" data-cat="${c}" aria-pressed="${c===cat}">${c}</button>`).join('')}</div>
+    <button class="btn full" id="dS">Lançar despesa</button>`,{rotulo:'Nova despesa'});
+  el.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{cat=b.dataset.cat;el.querySelectorAll('[data-cat]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+  el.querySelector('#dD').oninput=()=>el.querySelector('#eD').classList.remove('show');
+  el.querySelector('#dV').oninput=()=>el.querySelector('#eV').classList.remove('show');
+  el.querySelector('#dS').onclick=()=>{
+    const desc=el.querySelector('#dD').value.trim(),v=lerValor(el.querySelector('#dV').value),data=el.querySelector('#dT').value||hoje();
+    let ok=true;if(!desc){el.querySelector('#eD').classList.add('show');ok=false;}if(!(v>0)){el.querySelector('#eV').classList.add('show');ok=false;}if(!ok)return;
+    db.despesas.push({id:uid(),descricao:desc,valor:Math.round(v*100)/100,data,categoria:cat});salvar();fecharFolha();st.mes=data.slice(0,7);telaFinanceiro();toast('Despesa lançada');
+  };
+}
+
+/* ---------- AJUSTES: serviços, taxa e backup ---------- */
+function folhaAjustes(){
+  const rasc=db.servicos.map(s=>({...s}));
+  const el=abrirFolha(`
+    ${cabeca('Serviços e','valores')}
+    <div id="svcList"></div>
+    <button class="link" id="addS"><i class="ti ti-plus" aria-hidden="true"></i>Adicionar serviço</button>
+    <span class="err" id="eS">Todo serviço precisa de nome e valor.</span>
+    <label class="field" style="margin-top:12px"><span class="lbl">Taxa de domicílio</span><input class="f num" id="tx" inputmode="decimal" value="${valorInput(db.taxa)}" style="max-width:160px"></label>
+    <button class="btn full" id="salvarS">Salvar valores</button>
+    <div class="sec" style="margin-top:30px"><span class="lbl">Backup</span></div>
+    <p class="help">Os dados ficam guardados só neste celular. Salve um backup toda semana e mande o arquivo para o seu WhatsApp ou Google Drive. ${db.ultimoBackup?`Último backup: <b class="num">${dataBR(db.ultimoBackup.slice(0,10))}</b>.`:'<b>Nenhum backup feito ainda.</b>'}</p>
+    <div class="actions"><button class="btn" id="bkS"><i class="ti ti-download" aria-hidden="true"></i>Salvar backup</button><button class="btn ghost" id="bkR"><i class="ti ti-upload" aria-hidden="true"></i>Restaurar</button></div>
+    <div class="sec" style="margin-top:30px" id="instalar"><span class="lbl">Na tela inicial</span></div>
+    <p class="help">Abra <b>netoo8090.github.io/gestor-locacoes2.0/bru</b> e salve na tela inicial. Pelo ícone o app abre em tela cheia, funciona sem internet e o celular não apaga os dados.<br><br><b>iPhone:</b> abra no Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.<br><b>Android:</b> abra no Chrome, toque nos três pontinhos e depois em “Adicionar à tela inicial”.</p>
+    ${db.horarios.length+db.clientes.length===0?`<div class="sec" style="margin-top:30px"><span class="lbl">Para testar</span></div><p class="help">Preenche a agenda com clientes e horários de exemplo. Dá para apagar tudo depois.</p><button class="btn ghost full" id="exemplo">Carregar dados de exemplo</button>`:`<div style="text-align:center;margin-top:30px"><button class="link" id="zerar" style="color:var(--mut)"><i class="ti ti-trash" aria-hidden="true"></i>Apagar todos os dados</button></div>`}
+  `,{alta:true,rotulo:'Serviços e backup'});
+  const box=el.querySelector('#svcList');
+  function lista(){
+    box.innerHTML=rasc.map((s,i)=>`<div class="svcedit"><button type="button" class="icb" data-i="${i}" aria-label="Trocar ícone de ${esc(s.nome||'serviço')}">${ic(s.icone)}</button><input class="f" data-n="${i}" value="${esc(s.nome)}" placeholder="Nome do serviço" aria-label="Nome do serviço"><input class="f num pr" data-p="${i}" inputmode="decimal" value="${s.preco===''?'':valorInput(s.preco)}" placeholder="0,00" aria-label="Valor"><button type="button" class="ibtn" data-x="${i}" aria-label="Remover ${esc(s.nome||'serviço')}" style="font-size:18px;color:var(--soft);width:36px"><i class="ti ti-x" aria-hidden="true"></i></button></div>`).join('');
+    box.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const s=rasc[b.dataset.i];s.icone=ICONES[(ICONES.indexOf(s.icone)+1)%ICONES.length];lista();});
+    box.querySelectorAll('[data-n]').forEach(x=>x.oninput=()=>rasc[x.dataset.n].nome=x.value);
+    box.querySelectorAll('[data-p]').forEach(x=>x.oninput=()=>rasc[x.dataset.p].preco=x.value===''?'':lerValor(x.value));
+    box.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{rasc.splice(b.dataset.x,1);lista();});
+  }
+  lista();
+  el.querySelector('#addS').onclick=()=>{rasc.push({id:uid(),nome:'',preco:'',icone:'brush'});lista();box.querySelector(`[data-n="${rasc.length-1}"]`).focus();};
+  el.querySelector('#salvarS').onclick=()=>{
+    const ruim=rasc.some(s=>!String(s.nome).trim()||!(Number(s.preco)>=0)||s.preco==='');
+    const t=lerValor(el.querySelector('#tx').value);
+    if(ruim||!rasc.length){el.querySelector('#eS').classList.add('show');return;}
+    db.servicos=rasc.map(s=>({id:s.id,nome:String(s.nome).trim(),preco:Math.round(Number(s.preco)*100)/100,icone:s.icone}));
+    db.taxa=isNaN(t)?0:Math.round(t*100)/100;salvar();fecharFolha();render();toast('Valores salvos');
+  };
+  el.querySelector('#bkS').onclick=fazerBackup;
+  el.querySelector('#bkR').onclick=()=>$('#restoreInput').click();
+  const ex=el.querySelector('#exemplo');if(ex)ex.onclick=()=>{carregarExemplo();fecharFolha();render();toast('Dados de exemplo carregados');};
+  const z=el.querySelector('#zerar');if(z)z.onclick=async()=>{if(await confirmar('Apagar todas as clientes, horários e despesas? Faça um backup antes, se quiser guardar.','Apagar tudo')){const s=db.servicos,t=db.taxa;db=novoBanco();db.servicos=s;db.taxa=t;salvar();fecharFolha();render();toast('Dados apagados');}};
+}
+async function fazerBackup(){
+  const nome=`bru-designer-backup-${hoje()}.json`;
+  const blob=new Blob([JSON.stringify({...db,exportadoEm:new Date().toISOString()},null,1)],{type:'application/json'});
+  const arquivo=new File([blob],nome,{type:'application/json'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[arquivo]})){await navigator.share({files:[arquivo],title:'Backup Bru Designer'});}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+    db.ultimoBackup=new Date().toISOString();salvar();fecharFolha();render();toast('Backup salvo');
+  }catch(e){if(e&&e.name==='AbortError')return;toast('Não deu para salvar o backup. Tente de novo.');}
+}
+$('#restoreInput').addEventListener('change',e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  const r=new FileReader();
+  r.onload=async()=>{
+    let d;try{d=JSON.parse(r.result);}catch(_){toast('Esse arquivo não é um backup do app.');return;}
+    if(!d||!Array.isArray(d.servicos)||!Array.isArray(d.clientes)||!Array.isArray(d.horarios)){toast('Esse arquivo não é um backup do app.');return;}
+    const quando=d.exportadoEm?dataBR(d.exportadoEm.slice(0,10)):'sem data';
+    if(await confirmar(`Restaurar o backup de ${quando}? Os dados atuais deste celular serão substituídos.`,'Restaurar')){
+      delete d.exportadoEm;db=Object.assign(novoBanco(),d);salvar();fecharFolha();render();toast('Backup restaurado');}
+  };
+  r.readAsText(file);
+});
+
+/* ---------- exemplo ---------- */
+function carregarExemplo(){
+  const add=(n,w,e,o)=>{const c={id:uid(),nome:n,whats:w,endereco:e,obs:o||'',criado:ymd(new Date(Date.now()-86400000*90))};db.clientes.push(c);return c;};
+  const cs=[add('Carla Mendes','68999124471','R. Rio Grande do Sul, 1240 · Bosque','Pele mista. Alergia a látex. Prefere batom nude.'),add('Juliana Prado','68999873310','Av. Ceará, 3050 · Tucumã'),add('Bianca Rocha','68998456120','R. Marechal Deodoro, 88 · Centro'),add('Fernanda Lima','68999001122','Tv. Guaporé, 45 · Estação Experimental')];
+  const sv=id=>{const s=db.servicos.find(x=>x.id===id)||db.servicos[0];return {id:s.id,nome:s.nome,preco:s.preco,icone:s.icone};};
+  const H=(c,diaOff,hora,ids,st)=>{const d=new Date();d.setDate(d.getDate()+diaOff);const servicos=ids.map(sv);const taxa=db.taxa;db.horarios.push({id:uid(),clienteId:c.id,clienteNome:c.nome,data:ymd(d),hora,servicos,endereco:c.endereco,taxa,valor:servicos.reduce((t,s)=>t+s.preco,0)+taxa,obs:'',status:st});};
+  H(cs[1],0,'09:00',['hen'],'concluido');H(cs[0],0,'14:00',['maq'],'agendado');H(cs[2],0,'16:30',['sob','buc'],'agendado');
+  H(cs[3],1,'10:00',['maq','sob'],'agendado');H(cs[0],-3,'15:00',['sob'],'concluido');H(cs[2],-5,'11:00',['maq'],'concluido');H(cs[3],-8,'09:30',['hen','buc'],'concluido');H(cs[1],-12,'17:00',['maq'],'concluido');
+  const D=(desc,v,off,cat)=>{const d=new Date();d.setDate(d.getDate()-off);db.despesas.push({id:uid(),descricao:desc,valor:v,data:ymd(d),categoria:cat});};
+  D('Henna e pinças',145,4,'Material');D('Combustível',120,2,'Combustível');
+  salvar();
+}
+
+irPara('agenda');
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>null);}catch(e){}
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
+</script>
+</body>
+</html>

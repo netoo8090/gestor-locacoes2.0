@@ -21,6 +21,12 @@ guarda no WhatsApp, Drive ou e-mail e, se trocar de celular ou limpar o
 navegador, usa em **Restaurar uma cópia** para trazer tudo de volta. O
 sistema avisa quando a última cópia tem mais de 7 dias.
 
+## Outros apps neste repositório
+
+- **Bru Designer** (`bru/`): agenda, clientes e financeiro da Bru, brow
+  designer. Endereço: **https://netoo8090.github.io/gestor-locacoes2.0/bru/**.
+  Detalhes em `bru/README.md`.
+
 ## Funções
 
 - **Estoque:** mesas, cadeiras e outros itens, com quantidade e valor por diária.
