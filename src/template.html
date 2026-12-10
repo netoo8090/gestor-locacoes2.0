@@ -364,6 +364,9 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:12px;font-weight:600;font-size:14.5px;max-width:calc(100% - 40px);box-shadow:0 6px 24px rgba(0,0,0,.2)}
 @media (prefers-reduced-motion:no-preference){.dlg{animation:sobe .18s ease-out}@keyframes sobe{from{transform:translateY(12px);opacity:0}}}
 .loading{padding:60px 20px;text-align:center;color:var(--soft)}
+.login-wrap{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 20px;max-width:360px;margin:0 auto}
+.login-wrap img{width:72px;height:72px;display:block;margin:0 auto 18px}
+.login-wrap h1{text-align:center;margin:0 0 22px}
 </style>
 </head>
 <body>
@@ -375,6 +378,24 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 <nav class="tabs" id="tabs" aria-label="Seções"></nav>
 <div id="dlg"></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<script>
+/* Dados do projeto Firebase: não são uma senha, apenas dizem ao app qual projeto usar.
+   Quem protege os dados são as regras do Firestore e o login de cada usuário. */
+try {
+  firebase.initializeApp({
+    apiKey: "AIzaSyDGJxYDJ1hihe46wB8BBgonTk-FHNDyIi4",
+    authDomain: "batalhas-locacoes.firebaseapp.com",
+    projectId: "batalhas-locacoes",
+    storageBucket: "batalhas-locacoes.firebasestorage.app",
+    messagingSenderId: "769775186217",
+    appId: "1:769775186217:web:e267c1ee842c0202354738"
+  });
+  firebase.firestore().enablePersistence({ synchronizeTabs: true }).catch(function () { /* ignora: aba extra ou navegador sem suporte */ });
+} catch (e) { /* sem internet na primeira visita: o app segue só com os dados deste aparelho */ }
+</script>
 <script>
 /*REGRAS*/
 </script>

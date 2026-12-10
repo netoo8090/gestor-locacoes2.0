@@ -62,8 +62,65 @@ async function del(col, id) {
 function salvarLocal() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(real)); }
   catch (e) { toast('O navegador não deixou salvar. Faça uma cópia de segurança e libere espaço no celular.'); }
+  agendarSalvarNuvem();
 }
 function carregarLocal() { try { const r = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (r) COLS.forEach((c) => { real[c] = Array.isArray(r[c]) ? r[c] : []; }); } catch (e) { /* ignora */ } }
+
+/* ---------- Nuvem (Firebase): mesmos dados do celular, sincronizados entre aparelhos ---------- */
+let authUser = null, nuvemErro = '', nuvemEntrando = false, loginFs = { email: '', senha: '' };
+let fbAuth = null, fbDb = null, pararSync = null, nuvemT = null;
+function temFirebase() { return typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0; }
+function iniciarNuvem() {
+  if (!temFirebase()) { modo = 'local'; render(true); return; } // sem internet na 1ª visita: segue só local
+  fbAuth = firebase.auth(); fbDb = firebase.firestore();
+  try { fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch (e) { /* ignora */ }
+  fbAuth.onAuthStateChanged((user) => {
+    if (pararSync) { pararSync(); pararSync = null; }
+    if (user) { authUser = user; nuvemErro = ''; nuvemEntrando = false; modo = 'local'; sincronizarNuvem(user.uid); }
+    else { authUser = null; modo = 'login'; render(true); }
+  }, () => { modo = 'local'; render(true); });
+}
+function sincronizarNuvem(uid) {
+  const ref = fbDb.collection('usuarios').doc(uid);
+  ref.get().then((snap) => {
+    if (snap.exists) aplicarNuvem(snap.data());
+    else if (temDados()) { const d = {}; COLS.forEach((c) => { d[c] = real[c]; }); ref.set(d).catch(() => null); }
+    render(true);
+    pararSync = ref.onSnapshot((snap2) => {
+      if (snap2.metadata.hasPendingWrites) return; // já é o que acabamos de salvar
+      if (snap2.exists) aplicarNuvem(snap2.data());
+    }, () => null);
+  }).catch(() => render(true));
+}
+function aplicarNuvem(d) {
+  COLS.forEach((c) => { real[c] = Array.isArray(d[c]) ? d[c] : []; });
+  corrigirTipos(); numerarLocacoes(real);
+  try { localStorage.setItem(LS_KEY, JSON.stringify(real)); } catch (e) { /* ignora */ }
+  if (modo !== 'carregando' && !FORMS.has(atual().view)) render();
+}
+function agendarSalvarNuvem() {
+  if (!authUser || !fbDb) return;
+  clearTimeout(nuvemT);
+  nuvemT = setTimeout(() => {
+    const d = {}; COLS.forEach((c) => { d[c] = real[c]; });
+    fbDb.collection('usuarios').doc(authUser.uid).set(d).catch(() => null);
+  }, 500);
+}
+function erroLogin(e) {
+  const c = e && e.code;
+  if (c === 'auth/invalid-email') return 'E-mail inválido.';
+  if (c === 'auth/user-not-found' || c === 'auth/wrong-password' || c === 'auth/invalid-credential') return 'E-mail ou senha incorretos.';
+  if (c === 'auth/too-many-requests') return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+  if (c === 'auth/network-request-failed') return 'Sem conexão com a internet. Tente de novo.';
+  return 'Não foi possível entrar. Tente de novo.';
+}
+function telaLogin() {
+  return '<div class="login-wrap"><img src="__LOGO240__" alt=""><h1 class="page">Entrar</h1>' +
+    (nuvemErro ? '<p class="erro" role="alert" style="margin:0 0 14px">' + esc(nuvemErro) + '</p>' : '') +
+    '<label class="field"><span>E-mail</span><input class="input" type="email" inputmode="email" autocomplete="username" autocapitalize="off" data-f="loginEmail" value="' + esc(loginFs.email) + '"></label>' +
+    '<label class="field"><span>Senha</span><input class="input" type="password" autocomplete="current-password" data-f="loginSenha" value="' + esc(loginFs.senha) + '"></label>' +
+    btn(nuvemEntrando ? 'Entrando…' : 'Entrar', 'entrarNuvem', { cls: 'btn-primary btn-block' }) + '</div>';
+}
 
 /* ---------- Cópia de segurança (os dados ficam só neste aparelho) ---------- */
 const LS_BACKUP = LS_KEY + '-ultima-copia';
@@ -87,7 +144,7 @@ function blocoBackup() {
   const atrasada = temDados() && (dias == null || dias >= 7);
   const txt = u ? 'Última cópia em ' + fmtBR(u) + (dias >= 7 ? ', há ' + umDia(dias) : '') + '.' : 'Você ainda não fez nenhuma cópia.';
   return '<div class="card backup' + (atrasada ? ' atr' : '') + '">' +
-    '<p style="margin:0 0 4px">Os dados ficam salvos só neste celular. Faça uma cópia toda semana e guarde no WhatsApp, Drive ou e-mail: se trocar de celular ou limpar o navegador, é ela que traz tudo de volta.</p>' +
+    '<p style="margin:0 0 4px">' + (authUser ? 'Mesmo com os dados salvos na nuvem, vale ter uma cópia extra de vez em quando, guardada no WhatsApp, Drive ou e-mail.' : 'Os dados ficam salvos só neste celular. Faça uma cópia toda semana e guarde no WhatsApp, Drive ou e-mail: se trocar de celular ou limpar o navegador, é ela que traz tudo de volta.') + '</p>' +
     '<p class="' + (atrasada ? 'c-warn' : 'muted') + '" style="margin:0 0 12px;font-weight:600;font-size:14px">' + esc(txt) + '</p>' +
     '<div class="stack">' + btn('Fazer cópia de segurança', 'copiaSeguranca', { icon: 'databaseExportOutline', cls: atrasada ? 'btn-primary' : 'btn-outline' }) +
     btn('Restaurar uma cópia', 'restaurar', { cls: 'btn-ghost', icon: 'backupRestore' }) + '</div></div>' + inputRestaurar();
@@ -210,6 +267,12 @@ function setTab(t, semHash) {
 
 function render(topo) {
   if (modo === 'carregando') return;
+  if (modo === 'login') {
+    $('#topbar').innerHTML = ''; $('#banner').innerHTML = ''; $('#tabs').innerHTML = '';
+    $('#view').innerHTML = telaLogin();
+    if (topo) window.scrollTo(0, 0);
+    return;
+  }
   const a = atual();
   const v = VIEWS[a.view](a.params);
   $('#topbar').innerHTML = pilha.length
@@ -686,7 +749,12 @@ VIEWS.instalar = function () {
 VIEWS.backup = function (p) {
   if (!p.fs) p.fs = { inicio: String(cfgNum().inicio) };
   const prox = proxNumero(real);
-  const h = '<section class="section"><h2 class="sec">Numeração das locações</h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '</b>.</p>' +
+  const conta = authUser
+    ? '<section class="section"><h2 class="sec">Conta</h2><div class="card">' + ic('cloudCheckOutline', 20) +
+      '<p style="margin:8px 0 12px;font-size:14.5px">Conectado como <b>' + esc(authUser.email) + '</b>. Os dados são salvos sozinhos e aparecem em qualquer aparelho em que você entrar com essa conta.</p>' +
+      btn('Sair da conta', 'sair', { cls: 'btn-outline', icon: 'logout' }) + '</div></section>'
+    : '';
+  const h = conta + '<section class="section"><h2 class="sec">Numeração das locações</h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '</b>.</p>' +
     '<label class="field" style="margin-top:12px"><span>Começar a contagem em</span><input class="input mono" data-f="inicio" inputmode="numeric" value="' + esc(p.fs.inicio) + '"></label>' +
     '<p class="erro" id="f-erro" role="alert"></p>' + btn('Renumerar todas as locações', 'renumerar', { cls: 'btn-outline btn-block', icon: 'pound' }) +
     '<p class="help" style="margin:8px 0 0">As locações que já existem são numeradas de novo, em ordem de criação, a partir desse número.</p></div></section>' +
@@ -1436,6 +1504,14 @@ const ACT = {
     dialogo({ titulo: 'Excluir despesa', texto: 'A despesa de ' + money(parseNum(fs.valor)) + ' em ' + fmtBR(fs.data) + ' sai do Financeiro.', botoes: [{ label: 'Cancelar' }, { label: 'Excluir', cls: 'btn-danger', acao: async () => { await del('despesas', fs.id); voltar(); toast('Despesa excluída'); } }] });
   },
   pzSel: (d) => { pzSel = pzSel === d.k ? null : d.k; const y = window.scrollY; render(); window.scrollTo(0, y); },
+  entrarNuvem: () => {
+    if (!fbAuth) return;
+    const email = (loginFs.email || '').trim(), senha = loginFs.senha || '';
+    if (!email || !senha) { nuvemErro = 'Preencha o e-mail e a senha.'; render(); return; }
+    nuvemErro = ''; nuvemEntrando = true; render();
+    fbAuth.signInWithEmailAndPassword(email, senha).catch((e) => { nuvemEntrando = false; nuvemErro = erroLogin(e); render(); });
+  },
+  sair: () => dialogo({ titulo: 'Sair da conta', texto: 'Para entrar de novo neste aparelho você vai precisar da senha.', botoes: [{ label: 'Cancelar' }, { label: 'Sair', cls: 'btn-danger', acao: () => { if (fbAuth) fbAuth.signOut(); } }] }),
 };
 
 document.addEventListener('click', (e) => {
@@ -1445,7 +1521,13 @@ document.addEventListener('click', (e) => {
   if (fn && fn(el.dataset, el) !== true) e.preventDefault(); // true = deixa o link abrir
 });
 function aoDigitar(e) {
-  const el = e.target, a = atual(), fs = a.params && a.params.fs;
+  const el = e.target;
+  if (modo === 'login') {
+    if (el.dataset.f === 'loginEmail') loginFs.email = el.value;
+    else if (el.dataset.f === 'loginSenha') loginFs.senha = el.value;
+    return;
+  }
+  const a = atual(), fs = a.params && a.params.fs;
   if (!fs) return;
   if (el.dataset.f === 'telefone' && e.type === 'change') { const f = fmtTel(el.value); if (f !== el.value) el.value = f; }
   if (el.dataset.f) {
@@ -1473,6 +1555,7 @@ document.addEventListener('input', aoDigitar);
 document.addEventListener('change', aoDigitar);
 document.addEventListener('change', (e) => { if (e.target.id === 'arq-copia' && e.target.files && e.target.files[0]) lerCopia(e.target.files[0]); });
 document.addEventListener('submit', (e) => e.preventDefault());
+document.addEventListener('keydown', (e) => { if (modo === 'login' && e.key === 'Enter' && e.target.dataset.f) { e.preventDefault(); ACT.entrarNuvem(); } });
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== tab) setTab(h, true); });
 
 /* ================= Diálogo e aviso ================= */
@@ -1617,11 +1700,12 @@ function dadosExemplo() {
 /* ================= Início ================= */
 function iniciar() {
   const h = location.hash.slice(1); if (TABS.some((t) => t[0] === h)) tab = h;
-  modo = 'local'; carregarLocal(); corrigirTipos(); if (numerarLocacoes(real)) salvarLocal(); render(true);
+  carregarLocal(); corrigirTipos(); if (numerarLocacoes(real)) salvarLocal();
   // Pede ao navegador para não apagar os dados sozinho quando faltar espaço.
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => null); } catch (e) { /* ignora */ }
   // Funciona sem internet depois da primeira visita.
   try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => null); } catch (e) { /* ignora */ }
+  iniciarNuvem();
 }
 iniciar();
 })();

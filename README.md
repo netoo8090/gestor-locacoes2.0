@@ -15,11 +15,16 @@ um ícone com a logo, abre em tela cheia e funciona mesmo sem internet.
 outro app, o celular pode apagar os dados ao fechar a aba. O sistema mostra um
 aviso no topo quando não está aberto pelo ícone.
 
-Os dados ficam guardados **só no aparelho** (no navegador). Por isso existe a
-**Cópia de segurança** (engrenagem no canto da tela Início): ela gera um arquivo que você
-guarda no WhatsApp, Drive ou e-mail e, se trocar de celular ou limpar o
-navegador, usa em **Restaurar uma cópia** para trazer tudo de volta. O
-sistema avisa quando a última cópia tem mais de 7 dias.
+Ao abrir, o sistema pede **e-mail e senha** (conta do Firebase). Depois de
+entrar, os dados ficam salvos na nuvem automaticamente e aparecem em
+qualquer aparelho em que você entrar com essa mesma conta (celular, tablet
+etc.), em tempo real. Continua funcionando sem internet: ele guarda uma
+cópia no próprio aparelho e sincroniza assim que a conexão voltar.
+
+Mesmo assim, vale fazer de vez em quando uma **Cópia de segurança**
+(engrenagem no canto da tela Início): gera um arquivo que você guarda no
+WhatsApp, Drive ou e-mail, como reforço. Em **Ajustes** também fica a conta
+conectada e o botão para sair.
 
 ## Funções
 
@@ -62,6 +67,16 @@ sistema avisa quando a última cópia tem mais de 7 dias.
 Cores da logo da Batalha's (amarelo #FCB800 e preto #17140F), modo claro e
 escuro automáticos. Fontes: Sora (títulos), DM Sans (textos), DM Mono
 (valores), Courier Prime e Poppins (recibo).
+
+## Conta na nuvem (Firebase)
+
+Projeto `batalhas-locacoes` no Firebase: Authentication (e-mail/senha) +
+Firestore (região `southamerica-east1`). Cada conta só enxerga os próprios
+dados, guardados em `usuarios/{uid}` (um documento com todas as listas:
+produtos, clientes, locações, pagamentos, despesas, config). As regras do
+Firestore exigem `request.auth.uid == uid`. Para adicionar outra pessoa que
+usa o sistema, crie um novo usuário em **Authentication → Users** no console
+do Firebase (ela vai ver os próprios dados, separados).
 
 ## Estrutura
 
