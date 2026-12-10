@@ -1,0 +1,47 @@
+# Bru Designer — agenda de atendimentos
+
+Agenda, clientes e financeiro da Bru (brow designer, atendimento a domicílio).
+
+## Como abrir
+
+Endereço: **https://netoo8090.github.io/gestor-locacoes2.0/bru/**
+
+No celular, abra o endereço e use **Adicionar à tela inicial**: aparece o ícone
+com a logo da Bru, o app abre em tela cheia e funciona sem internet. Use sempre
+pelo ícone, porque pelo navegador o celular pode apagar os dados.
+
+Os dados ficam **só no celular**. O backup fica na engrenagem do topo da Agenda:
+gera um arquivo para guardar no WhatsApp ou no Drive, e **Restaurar** traz tudo
+de volta. O app avisa quando o último backup tem mais de 7 dias.
+
+## Funções
+
+- **Agenda:** semana com os dias que têm cliente marcados, lista do dia com
+  hora, serviço e bairro. Tocando no horário: concluir (o valor vai para o
+  financeiro), confirmar no WhatsApp, abrir o endereço no mapa, editar, excluir.
+- **Novo horário:** cliente (busca ou cadastro na hora), serviços, dia, hora,
+  endereço e taxa de domicílio. O total é somado sozinho e pode ser editado.
+- **Clientes:** ficha com WhatsApp, visitas, total gasto, endereço, anotações e
+  histórico.
+- **Financeiro:** sobrou no mês, entrou e saiu, entrou por serviço, dia a dia e
+  despesas.
+- **Serviços e valores:** editáveis na engrenagem (nome, preço, ícone e taxa).
+
+## Visual
+
+Segue o flyer da Bru: nude `#F5E6E0` e vinho `#6A1626`. Fontes: Marcellus
+(nomes e valores), Italiana (rótulos espaçados), Pinyon Script (destaques) e
+Jost (textos pequenos). Logo vetorizada da original.
+
+## Estrutura
+
+```
+bru/index.html           o app pronto (gerado a partir de src/)
+bru/src/template.html    telas, estilos e funcionamento
+bru/src/logo-path.txt    logo vetorizada (desenho SVG)
+bru/src/logo-original.jpg logo enviada pela Bru
+bru/src/build.py         gera index.html e os ícones: python3 bru/src/build.py
+bru/manifest.webmanifest nome e ícone na tela inicial
+bru/sw.js                guarda o app para abrir sem internet
+bru/icone-*.png          ícones do app
+```

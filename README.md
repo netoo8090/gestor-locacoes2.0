@@ -26,6 +26,12 @@ Mesmo assim, vale fazer de vez em quando uma **Cópia de segurança**
 WhatsApp, Drive ou e-mail, como reforço. Em **Ajustes** também fica a conta
 conectada e o botão para sair.
 
+## Outros apps neste repositório
+
+- **Bru Designer** (`bru/`): agenda, clientes e financeiro da Bru, brow
+  designer. Endereço: **https://netoo8090.github.io/gestor-locacoes2.0/bru/**.
+  Detalhes em `bru/README.md`.
+
 ## Funções
 
 - **Estoque:** mesas, cadeiras e outros itens, com quantidade e valor por diária.
