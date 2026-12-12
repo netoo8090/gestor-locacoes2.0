@@ -378,9 +378,9 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 <nav class="tabs" id="tabs" aria-label="Seções"></nav>
 <div id="dlg"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
 <script>
 /* Dados do projeto Firebase: não são uma senha, apenas dizem ao app qual projeto usar.
    Quem protege os dados são as regras do Firestore e o login de cada usuário. */
@@ -595,64 +595,130 @@ const LS_KEY = 'gestor-locacoes-v2';
 
 
 async function put(col, obj) {
-  const o = Object.assign({}, obj); if (!o.id) o.id = uid();
+  const o = limpo(Object.assign({}, obj)); if (!o.id) o.id = uid();
   const arr = S[col]; const i = arr.findIndex((x) => x.id === o.id);
   if (i >= 0) arr[i] = o; else arr.push(o);
   if (S === demo) return o;
+  marcar(col, o.id);
   salvarLocal();
   return o;
 }
 async function del(col, id) {
   S[col] = S[col].filter((x) => x.id !== id);
   if (S === demo) return;
+  marcar(col, id);
   salvarLocal();
 }
-function salvarLocal() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(real)); }
-  catch (e) { toast('O navegador não deixou salvar. Faça uma cópia de segurança e libere espaço no celular.'); }
-  agendarSalvarNuvem();
+/** Tira campos vazios (undefined), que a nuvem recusa. */
+function limpo(o) { return JSON.parse(JSON.stringify(o)); }
+function gravarLocal() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(real)); localStorage.setItem(LS_FILA, JSON.stringify(fila)); return true; }
+  catch (e) { toast('O navegador não deixou salvar. Faça uma cópia de segurança e libere espaço no celular.'); return false; }
 }
-function carregarLocal() { try { const r = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (r) COLS.forEach((c) => { real[c] = Array.isArray(r[c]) ? r[c] : []; }); } catch (e) { /* ignora */ } }
+function salvarLocal() { gravarLocal(); enviarNuvem().catch(() => null); }
+function carregarLocal() {
+  try { const r = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (r) COLS.forEach((c) => { real[c] = Array.isArray(r[c]) ? r[c] : []; }); } catch (e) { /* ignora */ }
+  try { fila = JSON.parse(localStorage.getItem(LS_FILA) || '{}') || {}; } catch (e) { fila = {}; }
+}
 
-/* ---------- Nuvem (Firebase): mesmos dados do celular, sincronizados entre aparelhos ---------- */
+/* ---------- Nuvem (Firebase): cada registro é um documento em usuarios/{uid}/{lista}/{id} ----------
+   Toda mudança feita neste aparelho entra numa fila guardada no próprio aparelho e só sai dela
+   depois que a nuvem confirma. Enquanto estiver na fila, nada que vem da nuvem passa por cima dela. */
+const LS_FILA = LS_KEY + '-fila';
+let fila = {};        // 'lista/id' -> 1: mudanças daqui que a nuvem ainda não confirmou
+let emVoo = {};       // 'lista/id' -> versão já enviada e aguardando confirmação
+let nuvemIds = {};    // lista -> Set dos ids que a nuvem tem
 let authUser = null, nuvemErro = '', nuvemEntrando = false, loginFs = { email: '', senha: '' };
-let fbAuth = null, fbDb = null, pararSync = null, nuvemT = null;
+let fbAuth = null, fbDb = null, pararSync = [], nuvemFalha = '', renderT = null;
+function marcar(col, id) { if (id) fila[col + '/' + id] = 1; }
+/** Para mudanças em massa (restaurar cópia, renumerar): manda tudo de novo e apaga o que saiu. */
+function marcarTudo() { COLS.forEach((c) => { real[c].forEach((x) => marcar(c, x.id)); (nuvemIds[c] || new Set()).forEach((id) => marcar(c, id)); }); }
+function pendentes() { return Object.keys(fila).length; }
 function temFirebase() { return typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0; }
 function iniciarNuvem() {
-  if (!temFirebase()) { modo = 'local'; render(true); return; } // sem internet na 1ª visita: segue só local
+  if (!temFirebase()) { modo = 'local'; render(true); return; }
   fbAuth = firebase.auth(); fbDb = firebase.firestore();
   try { fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch (e) { /* ignora */ }
   fbAuth.onAuthStateChanged((user) => {
-    if (pararSync) { pararSync(); pararSync = null; }
-    if (user) { authUser = user; nuvemErro = ''; nuvemEntrando = false; modo = 'local'; sincronizarNuvem(user.uid); }
+    pararSync.forEach((f) => f()); pararSync = []; emVoo = {};
+    if (user) { authUser = user; nuvemErro = ''; nuvemEntrando = false; modo = 'local'; render(true); conectarNuvem(user.uid); }
     else { authUser = null; modo = 'login'; render(true); }
   }, () => { modo = 'local'; render(true); });
+  window.addEventListener('online', () => { if (migrarDepois) migrarDepois(); enviarNuvem().catch(() => null); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') enviarNuvem().catch(() => null); });
 }
-function sincronizarNuvem(uid) {
-  const ref = fbDb.collection('usuarios').doc(uid);
-  ref.get().then((snap) => {
-    if (snap.exists) aplicarNuvem(snap.data());
-    else if (temDados()) { const d = {}; COLS.forEach((c) => { d[c] = real[c]; }); ref.set(d).catch(() => null); }
-    render(true);
-    pararSync = ref.onSnapshot((snap2) => {
-      if (snap2.metadata.hasPendingWrites) return; // já é o que acabamos de salvar
-      if (snap2.exists) aplicarNuvem(snap2.data());
-    }, () => null);
-  }).catch(() => render(true));
+let modoMescla = true, migrarDepois = null;
+function conectarNuvem(uid) {
+  const conta = fbDb.collection('usuarios').doc(uid), chave = LS_KEY + '-migrado-' + uid;
+  let feito = false; try { feito = localStorage.getItem(chave) === '1'; } catch (e) { /* ignora */ }
+  modoMescla = !feito; // até subir o que é só deste aparelho, nada vindo da nuvem apaga dado daqui
+  COLS.forEach((col) => { pararSync.push(conta.collection(col).onSnapshot((snap) => receber(col, snap), (e) => avisarFalha(e))); });
+  enviarNuvem().catch(() => null);
+  migrarDepois = feito ? null : () => migrar(conta, chave);
+  if (migrarDepois) migrarDepois();
 }
-function aplicarNuvem(d) {
-  COLS.forEach((c) => { real[c] = Array.isArray(d[c]) ? d[c] : []; });
-  corrigirTipos(); numerarLocacoes(real);
-  try { localStorage.setItem(LS_KEY, JSON.stringify(real)); } catch (e) { /* ignora */ }
-  if (modo !== 'carregando' && !FORMS.has(atual().view)) render();
+/** Primeira conexão deste aparelho: sobe o que só existe aqui e traz o formato antigo (tudo num documento). */
+function migrar(conta, chave) {
+  const srv = { source: 'server' };
+  Promise.all([conta.get(srv)].concat(COLS.map((c) => conta.collection(c).get(srv)))).then((r) => {
+    const d = r[0].exists ? r[0].data() || {} : {};
+    COLS.forEach((c, i) => {
+      const naNuvem = new Set(r[i + 1].docs.map((x) => x.id));
+      if (d.v !== 2) (Array.isArray(d[c]) ? d[c] : []).forEach((x) => { if (x && x.id && !naNuvem.has(x.id) && !real[c].some((y) => y.id === x.id)) real[c].push(limpo(x)); });
+      real[c].forEach((x) => { if (!naNuvem.has(x.id)) marcar(c, x.id); });
+    });
+    numerarLocacoes(real); gravarLocal();
+    try { localStorage.setItem(chave, '1'); } catch (e) { /* ignora */ }
+    modoMescla = false; migrarDepois = null; agendarRender();
+    return enviarNuvem().then(() => conta.set({ v: 2 }, { merge: true }));
+  }).catch((e) => console.warn('Migração fica para depois:', e));
 }
-function agendarSalvarNuvem() {
-  if (!authUser || !fbDb) return;
-  clearTimeout(nuvemT);
-  nuvemT = setTimeout(() => {
-    const d = {}; COLS.forEach((c) => { d[c] = real[c]; });
-    fbDb.collection('usuarios').doc(authUser.uid).set(d).catch(() => null);
-  }, 500);
+function receber(col, snap) {
+  const doCache = snap.metadata.fromCache, mesclar = doCache || modoMescla;
+  if (doCache && snap.empty) return; // aparelho ainda sem cópia da nuvem: não apaga nada daqui
+  const vistos = new Map(); snap.docs.forEach((d) => vistos.set(d.id, d.data()));
+  if (!doCache) nuvemIds[col] = new Set(vistos.keys());
+  const novo = [];
+  vistos.forEach((dado, id) => { if (!fila[col + '/' + id]) novo.push(Object.assign({}, dado, { id: id })); });
+  real[col].forEach((x) => { if (fila[col + '/' + x.id] || (mesclar && !vistos.has(x.id))) novo.push(x); });
+  real[col] = novo;
+  gravarLocal(); agendarRender();
+}
+function agendarRender() {
+  clearTimeout(renderT);
+  renderT = setTimeout(() => {
+    if (modo !== 'local' || S !== real || FORMS.has(atual().view) || document.querySelector('.dlg-bg')) return;
+    const y = window.scrollY; render(); window.scrollTo(0, y);
+  }, 60);
+}
+/** Manda para a nuvem tudo o que está na fila. Devolve uma promessa que termina quando a nuvem confirma. */
+function enviarNuvem() {
+  if (!authUser || !fbDb) return Promise.resolve();
+  const conta = fbDb.collection('usuarios').doc(authUser.uid);
+  const chaves = Object.keys(fila).filter((k) => !emVoo[k] || emVoo[k] !== versao(k));
+  const envios = [];
+  for (let i = 0; i < chaves.length; i += 400) {
+    const lote = fbDb.batch(), foi = [];
+    chaves.slice(i, i + 400).forEach((k) => {
+      const [col, id] = partes(k), item = (real[col] || []).find((x) => x.id === id), v = versao(k);
+      const ref = conta.collection(col).doc(id);
+      try { if (item) lote.set(ref, limpo(item)); else lote.delete(ref); emVoo[k] = v; foi.push([k, v]); }
+      catch (e) { console.warn('Não deu para enviar', k, e); }
+    });
+    if (!foi.length) continue;
+    envios.push(lote.commit().then(() => {
+      foi.forEach(([k, v]) => { if (emVoo[k] === v) delete emVoo[k]; if (versao(k) === v) delete fila[k]; });
+      nuvemFalha = ''; gravarLocal();
+    }, (e) => { foi.forEach(([k]) => { delete emVoo[k]; }); avisarFalha(e); throw e; }));
+  }
+  return Promise.all(envios);
+}
+function partes(k) { const i = k.indexOf('/'); return [k.slice(0, i), k.slice(i + 1)]; }
+function versao(k) { const [col, id] = partes(k); const item = (real[col] || []).find((x) => x.id === id); return item ? JSON.stringify(item) : '-'; }
+function avisarFalha(e) {
+  const c = e && e.code;
+  nuvemFalha = c === 'permission-denied' ? 'A nuvem recusou o acesso. Confira as regras do Firestore.' : 'Não foi possível falar com a nuvem agora. Os dados estão guardados neste aparelho e sobem sozinhos depois.';
+  console.warn('Nuvem:', e);
 }
 function erroLogin(e) {
   const c = e && e.code;
@@ -718,7 +784,7 @@ function lerCopia(arq) {
     const n = (d.locacoes || []).length;
     dialogo({ titulo: 'Restaurar cópia de ' + quando, texto: 'A cópia tem ' + n + (n === 1 ? ' locação' : ' locações') + '. Ela vai substituir tudo o que está neste celular agora.', botoes: [{ label: 'Cancelar' }, { label: 'Restaurar', cls: 'btn-primary', acao: () => {
       COLS.forEach((c) => { real[c] = Array.isArray(d[c]) ? d[c] : []; });
-      demo = null; S = real; corrigirTipos(); numerarLocacoes(real); salvarLocal(); setTab('inicio'); toast('Cópia restaurada');
+      demo = null; S = real; corrigirTipos(); numerarLocacoes(real); marcarTudo(); salvarLocal(); setTab('inicio'); toast('Cópia restaurada');
     } }] });
   };
   rd.onerror = () => toast('Não foi possível ler o arquivo.');
@@ -743,14 +809,14 @@ function proxNumero(st) { st = st || S; const ini = (st.config.find((x) => x.id 
 function numerarLocacoes(st) {
   const sem = st.locacoes.filter((l) => !l.numero).sort(ordemCriacao);
   if (!sem.length) return false;
-  sem.forEach((l) => { l.numero = proxNumero(st); });
+  sem.forEach((l) => { l.numero = proxNumero(st); if (st === real) marcar('locacoes', l.id); });
   return true;
 }
 function renumerarTudo(inicio) {
   const cfg = Object.assign({}, real.config.find((x) => x.id === 'numeracao') || {}, { id: 'numeracao', inicio: inicio });
   real.config = real.config.filter((x) => x.id !== 'numeracao').concat([cfg]);
   real.locacoes.slice().sort(ordemCriacao).forEach((l, i) => { l.numero = inicio + i; });
-  salvarLocal();
+  marcarTudo(); salvarLocal();
 }
 function numTxt(l) { return 'Nº ' + pad4(l.numero || l.recibo_numero || 0); }
 function cfgJogo() {
@@ -771,8 +837,8 @@ function corrigirTipos() {
     if (real.produtos.some((p) => p.tipo === t)) return;
     real.produtos.forEach((p) => {
       if (tipoPeloNome(p.nome) !== t) return;
-      p.tipo = t; mudou = true;
-      real.locacoes.forEach((l) => (l.itens || []).forEach((i) => { if (i.produto_id === p.id) i.produto_tipo = t; }));
+      p.tipo = t; mudou = true; marcar('produtos', p.id);
+      real.locacoes.forEach((l) => (l.itens || []).forEach((i) => { if (i.produto_id === p.id) { i.produto_tipo = t; marcar('locacoes', l.id); } }));
     });
   });
   if (mudou) salvarLocal();
@@ -1299,7 +1365,8 @@ VIEWS.backup = function (p) {
   const prox = proxNumero(real);
   const conta = authUser
     ? '<section class="section"><h2 class="sec">Conta<\/h2><div class="card">' + ic('cloudCheckOutline', 20) +
-      '<p style="margin:8px 0 12px;font-size:14.5px">Conectado como <b>' + esc(authUser.email) + '<\/b>. Os dados são salvos sozinhos e aparecem em qualquer aparelho em que você entrar com essa conta.<\/p>' +
+      '<p style="margin:8px 0 8px;font-size:14.5px">Conectado como <b>' + esc(authUser.email) + '<\/b>. Os dados são salvos sozinhos e aparecem em qualquer aparelho em que você entrar com essa conta.<\/p>' +
+      '<p class="' + (nuvemFalha || pendentes() ? 'c-warn' : 'muted') + '" style="margin:0 0 12px;font-weight:600;font-size:14px">' + esc(nuvemFalha || (pendentes() ? pendentes() + ' alteração(ões) guardada(s) neste aparelho, aguardando subir para a nuvem.' : 'Tudo salvo na nuvem.')) + '<\/p>' +
       btn('Sair da conta', 'sair', { cls: 'btn-outline', icon: 'logout' }) + '<\/div><\/section>'
     : '';
   const h = conta + '<section class="section"><h2 class="sec">Numeração das locações<\/h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '<\/b>.<\/p>' +
