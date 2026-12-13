@@ -363,6 +363,37 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 .dlg-btns{display:flex;flex-direction:column-reverse;gap:10px}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:12px;font-weight:600;font-size:14.5px;max-width:calc(100% - 40px);box-shadow:0 6px 24px rgba(0,0,0,.2)}
 @media (prefers-reduced-motion:no-preference){.dlg{animation:sobe .18s ease-out}@keyframes sobe{from{transform:translateY(12px);opacity:0}}}
+.mapa-mini{display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);margin:0 0 12px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.mapa-slot{position:relative;display:block;width:100%;height:190px;background:#1A1612}
+.mapa-cheio{height:min(60vh,520px);border-radius:16px;overflow:hidden}
+.mapa3d-cv{display:block;width:100%;height:100%;touch-action:manipulation}
+.mapa-slot.marcando .mapa3d-cv{cursor:crosshair}
+.mapa3d-erro{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;color:#C2BCB1;font-size:14px}
+.mapa-mini-info{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:14px}
+.mapa-mini-info .grow,.mapa-prox .grow,.mapa-sheet .grow,.mapa-item .grow{flex:1;min-width:0}
+.mapa-abrir{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--primaryInk);font-weight:600}
+.mapa-chips{margin-bottom:10px}
+.mapa-wrap{position:relative}
+.mapa-prox{position:absolute;top:10px;left:10px;right:10px;background:rgba(23,20,15,.92);border:1px solid #3A342B;border-radius:14px;padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:14px;color:#F1ECE2;line-height:1.3}
+.mapa-prox .ic{color:#5FD393}.mapa-prox b{color:#FAB602}
+.mapa-prox-sub{font-size:12px;color:#C2BCB1}
+.mapa-attr{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:#C2BCB1;background:rgba(23,20,15,.75);padding:1px 6px;border-radius:6px;pointer-events:none}
+.mapa-marcando{position:absolute;left:10px;right:10px;bottom:28px;background:#FAB602;color:#17140F;border-radius:12px;padding:8px 8px 8px 12px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center}
+.mapa-marcando .btn{min-height:36px;background:#17140F;color:#F1ECE2}
+.pn{flex:none;width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:14px}
+.pn.e{background:#FAB602;color:#17140F}.pn.r{background:#17140F;color:#FAB602;border:2px solid #FAB602}.pn.f{background:var(--neutralSoft);color:var(--soft)}
+.mapa-sheet{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.mapa-sheet-top{display:flex;align-items:center;gap:10px}
+.mapa-sheet-top .grow,.mapa-item .grow{display:flex;flex-direction:column;gap:2px}
+.mapa-sheet .muted,.mapa-item .muted{font-size:13.5px}
+.mapa-acoes{display:flex;gap:8px}.mapa-acoes .btn{flex:1;padding:0 10px}
+.mapa-acao-rota{display:flex;margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:48px}
+.mapa-acao-rota .rota-btn{width:100%;border-left:0;font-size:15px}
+.mapa-lista{display:flex;flex-direction:column;gap:8px}
+.mapa-item{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 10px 4px 4px}
+.mapa-item-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.mapa-item.feito b,.mapa-item.feito .muted{text-decoration:line-through;color:var(--soft)}
+.mapa-st{font-size:12.5px;font-weight:600}
 .loading{padding:60px 20px;text-align:center;color:var(--soft)}
 .login-wrap{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 20px;max-width:360px;margin:0 auto}
 .login-wrap img{width:72px;height:72px;display:block;margin:0 auto 18px}
@@ -395,6 +426,390 @@ try {
   });
   firebase.firestore().enablePersistence({ synchronizeTabs: true }).catch(function () { /* ignora: aba extra ou navegador sem suporte */ });
 } catch (e) { /* sem internet na primeira visita: o app segue só com os dados deste aparelho */ }
+</script>
+<script>
+/* Mapa 3D da rota do dia: chão com o mapa do OpenStreetMap, picape amarela com fumaça e bandeiras nas paradas.
+   Usa three.js (vendor/three.min.js), que só é baixado quando o mapa aparece pela primeira vez.
+   API: Mapa3D.montar(el, dados, opcoes), Mapa3D.soltar(), Mapa3D.camera('geral'|'seguir'), Mapa3D.selecionar(id), Mapa3D.marcar(bool) */
+(function () {
+  'use strict';
+  let carregando = null;
+  function carregarThree() {
+    if (window.THREE) return Promise.resolve();
+    if (carregando) return carregando;
+    carregando = new Promise((ok, falha) => {
+      const s = document.createElement('script'); s.src = 'vendor/three.min.js'; s.async = true;
+      s.onload = ok; s.onerror = () => { carregando = null; falha(new Error('three')); };
+      document.head.appendChild(s);
+    });
+    return carregando;
+  }
+
+  /* ---------- Mercator ---------- */
+  const mx = (lng) => (lng + 180) / 360;
+  const my = (lat) => { const s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
+  const lngDe = (x) => x * 360 - 180;
+  const latDe = (y) => { const n = Math.PI - 2 * Math.PI * y; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
+
+  /* ---------- Cores (as do app; convertidas para o 3D sair igual à logo) ---------- */
+  const AM = '#FAB602', AM2 = '#D99A00', BR = '#F3EEE6', VID = '#2B2A3A', ESCURO = '#17140F', CINZA = '#8A8378', FUNDO = '#1A1612';
+  let T = null;
+  const col = (c) => new T.Color(c).convertSRGBToLinear();
+  const MAT = {};
+  function mat(c, o) {
+    const k = c + JSON.stringify(o || {}); if (MAT[k]) return MAT[k];
+    const op = Object.assign({ roughness: 0.5, metalness: 0 }, o || {}); if (op.emissive) op.emissive = col(op.emissive);
+    return (MAT[k] = new T.MeshStandardMaterial(Object.assign(op, { color: col(c) })));
+  }
+  function rr(w, h, c) {
+    const s = new T.Shape(), x = -w / 2, y = -h / 2;
+    s.moveTo(x + c, y); s.lineTo(x + w - c, y); s.quadraticCurveTo(x + w, y, x + w, y + c); s.lineTo(x + w, y + h - c); s.quadraticCurveTo(x + w, y + h, x + w - c, y + h);
+    s.lineTo(x + c, y + h); s.quadraticCurveTo(x, y + h, x, y + h - c); s.lineTo(x, y + c); s.quadraticCurveTo(x, y, x + c, y); return s;
+  }
+  function rbox(w, h, d, r, cor, o) {
+    const g = new T.ExtrudeGeometry(rr(w - 2 * r, h - 2 * r, Math.min(w - 2 * r, h - 2 * r) * 0.25), { depth: Math.max(0.001, d - 2 * r), bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 4, curveSegments: 6 });
+    g.center(); const m = new T.Mesh(g, mat(cor, o)); m.castShadow = true; return m;
+  }
+  const at = (m, x, y, z, rz) => { m.position.set(x, y, z); if (rz) m.rotation.z = rz; return m; };
+
+  /* ---------- Estado ---------- */
+  let R = null, S = null, C = null, cv = null, chao = null, din = null, falhou = false;
+  let carro, ch, rodas, ESC, puffs = [], pi = 0, aneis = [];
+  let slot = null, opc = {}, dados = null, chaveCena = '', chaveChao = '', modoCam = 'geral', sel = null, marcando = false;
+  let mundo = null, caminho = null, bandeiras = [], proxBand = null;
+  let raf = 0, t0 = null, ult = 0, head = 0, prevP = null, prevV = 0, tilt = 0, emit = 0, quadro = 0, ro = null;
+  const RR = 0.46, ESCALA_CARRO = 1.45, ESC_BAND = 1.3;
+  const camPos = { x: 0, y: 24, z: 33 }, camAlvo = { x: 0, y: 0, z: 0 };
+
+  function iniciar3d() {
+    T = window.THREE;
+    cv = document.createElement('canvas'); cv.className = 'mapa3d-cv';
+    try { R = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { falhou = true; return; }
+    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.outputEncoding = T.sRGBEncoding;
+    S = new T.Scene(); S.background = new T.Color(FUNDO); S.fog = new T.Fog(col(FUNDO), 40, 80);
+    C = new T.PerspectiveCamera(42, 1, 0.1, 400);
+    S.add(new T.HemisphereLight(col('#FFF6E6'), col('#3A3026'), 0.75));
+    const sol = new T.DirectionalLight(col('#FFF4E2'), 1.6); sol.position.set(-20, 32, 18); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024);
+    Object.assign(sol.shadow.camera, { left: -60, right: 60, top: 55, bottom: -55, near: 1, far: 140 }); sol.shadow.bias = -0.0006; S.add(sol);
+    const borda = new T.Mesh(new T.PlaneGeometry(800, 800), mat('#1F1B16', { roughness: 1 })); borda.rotation.x = -Math.PI / 2; borda.position.y = -0.03; S.add(borda);
+    montarCarro(); montarFumaca();
+    aneis = [0, 1].map(() => { const m = new T.Mesh(new T.RingGeometry(0.95, 1.2, 56), new T.MeshBasicMaterial({ color: col(AM), transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; S.add(m); return m; });
+    cv.addEventListener('click', clique);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) ligar(); });
+  }
+
+  /* ---------- Picape ---------- */
+  function montarCarro() {
+    carro = new T.Group(); ch = new T.Group(); carro.add(ch);
+    const LUZ = ['#FFF0B0', { emissive: '#6A5A20' }], FREIO = ['#E24B4A', { emissive: '#3A0E0E' }], VG = { roughness: 0.15 };
+    ch.add(at(rbox(3.3, 0.72, 1.55, 0.28, AM), 0, 0.82, 0)); ch.add(at(rbox(1.25, 0.85, 1.42, 0.3, AM), 0.42, 1.52, 0));
+    ch.add(at(rbox(0.08, 0.52, 1.14, 0.035, VID, VG), 1.07, 1.52, 0, -0.18)); ch.add(at(rbox(0.08, 0.45, 1.1, 0.035, VID, VG), -0.22, 1.55, 0));
+    [0.7, -0.7].forEach((z) => ch.add(at(rbox(0.8, 0.46, 0.06, 0.025, VID, VG), 0.42, 1.54, z)));
+    [0.72, -0.72].forEach((z) => ch.add(at(rbox(1.45, 0.36, 0.1, 0.04, AM), -0.92, 1.32, z))); ch.add(at(rbox(0.1, 0.36, 1.5, 0.04, AM), -1.62, 1.32, 0));
+    ch.add(at(rbox(1.4, 0.06, 1.34, 0.02, '#3A342B'), -0.92, 1.2, 0)); [0.78, -0.78].forEach((z) => ch.add(at(rbox(1.2, 0.05, 0.04, 0.015, AM2), 0, 1.0, z)));
+    [[-0.55, 0], [-0.95, 0.15], [-1.32, 0.3]].forEach(([x, r], k) => {
+      const cad = new T.Group(); cad.add(at(rbox(0.5, 0.07, 0.5, 0.025, BR), 0, 0, 0)); cad.add(at(rbox(0.07, 0.55, 0.5, 0.025, BR), -0.24, 0.27, 0));
+      [[0.2, 0.2], [0.2, -0.2], [-0.2, 0.2], [-0.2, -0.2]].forEach(([a, b]) => { const p = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.42, 6), mat('#B9B3A8')); p.position.set(a, -0.21, b); cad.add(p); });
+      cad.position.set(x, 1.55 + k * 0.02, k % 2 ? 0.15 : -0.15); cad.rotation.z = 0.5 + r * 0.3; cad.rotation.y = r; cad.traverse((o) => { o.castShadow = true; }); ch.add(cad);
+    });
+    ch.add(at(rbox(0.3, 0.32, 1.66, 0.13, BR), 1.66, 0.52, 0)); ch.add(at(rbox(0.3, 0.3, 1.66, 0.13, '#B9B3A8'), -1.66, 0.52, 0));
+    [0.52, -0.52].forEach((z) => { ch.add(at(rbox(0.14, 0.22, 0.34, 0.06, LUZ[0], LUZ[1]), 1.6, 0.95, z)); ch.add(at(rbox(0.12, 0.2, 0.28, 0.05, FREIO[0], FREIO[1]), -1.6, 0.95, z)); });
+    [0.82, -0.82].forEach((z) => ch.add(at(rbox(0.24, 0.17, 0.13, 0.05, BR), 0.98, 1.25, z)));
+    const e = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 0.3, 10), mat('#8C877E', { metalness: 0.4, roughness: 0.35 })); e.rotation.z = Math.PI / 2; e.position.set(-1.75, 0.45, 0.5); ch.add(e);
+    ESC = new T.Vector3(-1.95, 0.45, 0.5); rodas = [];
+    [[1.05, 0.78], [1.05, -0.78], [-1.05, 0.78], [-1.05, -0.78]].forEach(([x, z]) => {
+      const piv = new T.Group(); piv.position.set(x, RR, z);
+      const pn = new T.Mesh(new T.CylinderGeometry(RR, RR, 0.4, 26), mat(VID, { roughness: 0.85 })); pn.rotation.x = Math.PI / 2; pn.castShadow = true; piv.add(pn);
+      const cubo = new T.Mesh(new T.CylinderGeometry(RR * 0.46, RR * 0.46, 0.42, 16), mat(AM)); cubo.rotation.x = Math.PI / 2; piv.add(cubo);
+      piv.add(new T.Mesh(new T.BoxGeometry(RR * 0.8, 0.07, 0.43), mat('#8C877E'))); carro.add(piv); rodas.push(piv);
+    });
+    carro.scale.setScalar(ESCALA_CARRO); S.add(carro);
+  }
+  function montarFumaca() {
+    const g = new T.SphereGeometry(0.26, 10, 8);
+    for (let i = 0; i < 40; i++) {
+      const m = new T.Mesh(g, new T.MeshStandardMaterial({ color: col('#E8E2D8'), roughness: 1, transparent: true, opacity: 0, depthWrite: false }));
+      m.visible = false; S.add(m); puffs.push({ m: m, age: 9, life: 1 });
+    }
+  }
+  function soltar(forte) {
+    const p = puffs[pi++ % puffs.length]; p.m.position.copy(ESC.clone().applyMatrix4(carro.matrixWorld));
+    p.age = 0; p.life = forte ? 1.3 : 1.0; p.vx = (Math.random() - 0.5) * 0.4; p.vz = (Math.random() - 0.5) * 0.4; p.s0 = forte ? 0.55 : 0.4; p.m.visible = true;
+  }
+
+  /* ---------- Bandeiras e casa ---------- */
+  function texNum(txt, cor) {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    if (txt === 'ok') { x.strokeStyle = cor; x.lineWidth = 30; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(72, 132); x.lineTo(112, 172); x.lineTo(186, 90); x.stroke(); }
+    else { x.fillStyle = cor; x.font = '800 ' + (txt.length > 1 ? 150 : 180) + 'px "DM Sans", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 128, 142); }
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t;
+  }
+  function bandeira(p) {
+    const e = p.tipo === 'e', g0 = new T.Group(), giro = new T.Group(); g0.add(giro);
+    const base = new T.Mesh(new T.CylinderGeometry(0.62, 0.72, 0.14, 40), mat('#2A251D', { roughness: 0.7 })); base.position.y = 0.07; base.receiveShadow = base.castShadow = true; g0.add(base);
+    const aro = new T.Mesh(new T.TorusGeometry(0.6, 0.05, 10, 40), mat(e ? AM : BR)); aro.rotation.x = Math.PI / 2; aro.position.y = 0.15; g0.add(aro);
+    const mastro = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 3, 16), mat(BR)); mastro.position.y = 1.6; mastro.castShadow = true; giro.add(mastro);
+    const bola = new T.Mesh(new T.SphereGeometry(0.14, 16, 12), mat(AM)); bola.position.y = 3.12; giro.add(bola);
+    const geo = new T.PlaneGeometry(1.4, 0.95, 14, 4); geo.translate(0.7, 0, 0);
+    const cor = new T.MeshStandardMaterial({ color: col(p.feito ? CINZA : (e ? AM : ESCURO)), side: T.DoubleSide, roughness: 0.5 });
+    const fl = new T.Mesh(geo, cor); fl.position.set(0.06, 2.55, 0); fl.castShadow = true; giro.add(fl);
+    const ng = new T.PlaneGeometry(0.7, 0.7, 8, 8); ng.translate(0.62, 0, 0.02);
+    const nm = new T.Mesh(ng, new T.MeshStandardMaterial({ map: p.feito ? texNum('ok', BR) : texNum(String(p.num), e ? ESCURO : AM), transparent: true, side: T.DoubleSide }));
+    nm.position.copy(fl.position); giro.add(nm);
+    g0.userData = { id: p.id, giro: giro, feito: p.feito, geos: [[geo, geo.attributes.position.array.slice()], [ng, ng.attributes.position.array.slice()]], fase: p.num * 1.1 };
+    g0.traverse((o) => { o.userData.raiz = g0; });
+    return g0;
+  }
+  function casinha() {
+    const c = new T.Group(), VG = { roughness: 0.15 };
+    c.add(at(rbox(1.8, 1.15, 1.45, 0.14, BR), 0, 0.6, 0));
+    [1, -1].forEach((s) => { const t = rbox(2.1, 0.16, 1.02, 0.07, AM); t.position.set(0, 1.5, s * 0.36); t.rotation.x = s * 0.62; c.add(t); });
+    c.add(at(rbox(0.42, 0.66, 0.1, 0.05, ESCURO), 0, 0.36, 0.74)); [-0.55, 0.55].forEach((x) => c.add(at(rbox(0.34, 0.34, 0.08, 0.04, VID, VG), x, 0.72, 0.74)));
+    c.add(at(rbox(0.26, 0.55, 0.26, 0.05, '#8C6A4A'), 0.55, 1.7, -0.3));
+    const b = new T.Mesh(new T.CylinderGeometry(1.5, 1.6, 0.12, 40), mat('#2A251D', { roughness: 0.7 })); b.position.y = 0.03; b.receiveShadow = true; c.add(b);
+    c.rotation.y = 0.35; c.scale.setScalar(1.35); return c;
+  }
+
+  /* ---------- Mundo: área do mapa e conversão lat/lng → 3D ---------- */
+  function calcularMundo(d) {
+    const caixa = (ps) => { let x0 = 1, x1 = 0, y0 = 1, y1 = 0; ps.forEach(([la, ln]) => { const x = mx(ln), y = my(la); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }); return { x0, x1, y0, y1 }; };
+    const pontos = [[d.casa.lat, d.casa.lng]].concat(d.paradas.filter((p) => p.lat != null).map((p) => [p.lat, p.lng]));
+    const a = caixa(pontos), t = caixa(pontos.concat(d.rota || []));
+    const vao = Math.max(a.x1 - a.x0, (a.y1 - a.y0) * 1.3, 1.6e-5); // tamanho da área das paradas (mínimo ~600 m)
+    const k = 30 / vao; // as paradas ocupam ~30 unidades: picape e bandeiras ficam num tamanho bom de ver
+    const m = vao * 1.15; // chão sobrando em volta, para o mapa ir até a borda da tela
+    const x0 = Math.min(a.x0, t.x0) - m, x1 = Math.max(a.x1, t.x1) + m, y0 = Math.min(a.y0, t.y0) - m * 0.8, y1 = Math.max(a.y1, t.y1) + m * 0.5;
+    const xc = (x0 + x1) / 2, yc = (y0 + y1) / 2;
+    return { x0: x0, x1: x1, y0: y0, y1: y1, xc: xc, yc: yc, k: k, W: (x1 - x0) * k, H: (y1 - y0) * k };
+  }
+  const wx = (lng) => (mx(lng) - mundo.xc) * mundo.k;
+  const wz = (lat) => (my(lat) - mundo.yc) * mundo.k;
+
+  /* ---------- Chão: azulejos do OpenStreetMap, escurecidos no tom do app ---------- */
+  function criarChao() {
+    if (chao) { S.remove(chao); chao.geometry.dispose(); if (chao.material.map) chao.material.map.dispose(); chao.material.dispose(); }
+    const c = document.createElement('canvas'), m = mundo;
+    let z = 17; while (z > 10 && ((m.x1 - m.x0) * 256 * Math.pow(2, z) > 2048 || (m.y1 - m.y0) * 256 * Math.pow(2, z) > 2048)) z--;
+    const n = 256 * Math.pow(2, z);
+    c.width = Math.max(64, Math.round((m.x1 - m.x0) * n)); c.height = Math.max(64, Math.round((m.y1 - m.y0) * n));
+    const g = c.getContext('2d'); g.fillStyle = '#24201A'; g.fillRect(0, 0, c.width, c.height);
+    const tex = new T.CanvasTexture(c); tex.encoding = T.sRGBEncoding; tex.anisotropy = R.capabilities.getMaxAnisotropy();
+    chao = new T.Mesh(new T.PlaneGeometry(m.W, m.H), new T.MeshStandardMaterial({ map: tex, roughness: 1 })); chao.rotation.x = -Math.PI / 2; chao.receiveShadow = true; S.add(chao);
+    const px = (la, ln) => [(mx(ln) - m.x0) * n, (my(la) - m.y0) * n];
+    const desenharRota = () => {
+      if (!dados.rota || dados.rota.length < 2) return;
+      g.save(); g.strokeStyle = 'rgba(250,182,2,.55)'; g.lineWidth = Math.max(3, c.width / 260); g.lineCap = 'round'; g.lineJoin = 'round';
+      g.setLineDash([g.lineWidth * 2, g.lineWidth * 2]); g.beginPath(); dados.rota.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.restore();
+    };
+    desenharRota(); tex.needsUpdate = true;
+    const chave = chaveChao, tx0 = Math.floor(m.x0 * Math.pow(2, z)), tx1 = Math.floor(m.x1 * Math.pow(2, z)), ty0 = Math.floor(m.y0 * Math.pow(2, z)), ty1 = Math.floor(m.y1 * Math.pow(2, z));
+    const base = document.createElement('canvas'); base.width = c.width; base.height = c.height; const bg = base.getContext('2d');
+    const pend = [];
+    for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
+      pend.push(new Promise((ok) => {
+        const im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = () => { bg.drawImage(im, tx * 256 - m.x0 * n, ty * 256 - m.y0 * n); ok(true); }; im.onerror = () => ok(false);
+        im.src = 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png';
+      }));
+    }
+    Promise.all(pend).then((r) => {
+      if (chave !== chaveChao || !r.some(Boolean)) return;
+      try { escurecer(bg, base.width, base.height); } catch (e) { return; }
+      g.drawImage(base, 0, 0); desenharRota(); tex.needsUpdate = true;
+    });
+  }
+  function escurecer(g, w, h) {
+    const im = g.getImageData(0, 0, w, h), d = im.data;
+    const BG = [36, 32, 26], RUA = [70, 62, 50], RUAP = [92, 80, 58], VERDE = [37, 52, 31], AGUA = [28, 42, 54], PREDIO = [46, 41, 34], TXT = [190, 180, 164];
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], gg = d[i + 1], b = d[i + 2]; if (!d[i + 3]) { d[i] = BG[0]; d[i + 1] = BG[1]; d[i + 2] = BG[2]; d[i + 3] = 255; continue; }
+      const L = 0.299 * r + 0.587 * gg + 0.114 * b; let o;
+      if (L < 150) { const t = (150 - L) / 150; o = [BG[0] + (TXT[0] - BG[0]) * t, BG[1] + (TXT[1] - BG[1]) * t, BG[2] + (TXT[2] - BG[2]) * t]; }
+      else if (b > r + 12 && b >= gg - 6) o = AGUA;
+      else if (gg > r + 8 && gg > b + 8) o = VERDE;
+      else if (r - b > 35 && L > 185) o = RUAP;
+      else if (L >= 247) o = RUA;
+      else if (L < 229) o = PREDIO;
+      else o = BG;
+      d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; d[i + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+  }
+
+  /* ---------- Caminho que a picape faz (só o que falta) ---------- */
+  function montarCaminho() {
+    const pts = (dados.caminho || []).map(([la, ln]) => ({ x: wx(ln), z: wz(la) }));
+    if (pts.length < 2) { caminho = null; return; }
+    const acc = [0]; for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+    const total = acc[acc.length - 1]; if (total < 0.01) { caminho = null; return; }
+    // Cada parada cai no primeiro ponto do caminho que passa por ela, sempre depois da parada anterior.
+    let desde = 0;
+    const paradas = (dados.paradasCaminho || []).map(([la, ln]) => {
+      const x = wx(ln), z = wz(la); let bi = desde, bd = Infinity;
+      for (let i = desde; i < pts.length; i++) { const dd = Math.hypot(pts[i].x - x, pts[i].z - z); if (dd < bd) { bd = dd; bi = i; } if (bd < 0.5 && dd > bd + 1.5) break; }
+      desde = bi; return acc[bi];
+    });
+    const marcos = [0].concat(paradas.filter((s, i, a) => s > 0 && (i === 0 || s > a[i - 1]))); if (marcos[marcos.length - 1] < total - 0.01) marcos.push(total);
+    const pernas = []; for (let i = 1; i < marcos.length; i++) pernas.push({ s0: marcos[i - 1], s1: marcos[i] });
+    const tempoTotal = Math.min(40, Math.max(14, total / 2.4));
+    pernas.forEach((p) => { p.dur = Math.max(2.2, tempoTotal * (p.s1 - p.s0) / total); });
+    // fita amarela do trecho já percorrido na animação
+    const pos = new Float32Array((pts.length - 1) * 18);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l * 0.26, nz = dx / l * 0.26, y = 0.06;
+      pos.set([a.x + nx, y, a.z + nz, a.x - nx, y, a.z - nz, b.x + nx, y, b.z + nz, a.x - nx, y, a.z - nz, b.x - nx, y, b.z - nz, b.x + nx, y, b.z + nz], i * 18);
+    }
+    const gfita = new T.BufferGeometry(); gfita.setAttribute('position', new T.BufferAttribute(pos, 3)); gfita.computeVertexNormals();
+    const fita = new T.Mesh(gfita, new T.MeshBasicMaterial({ color: col(AM), side: T.DoubleSide })); fita.renderOrder = 2; din.add(fita);
+    caminho = { pts: pts, acc: acc, total: total, pernas: pernas, fita: fita, ciclo: pernas.reduce((s, p) => s + p.dur, 0) + 1.6 * (pernas.length - 1) + 2.6 };
+  }
+  function pontoEm(s) {
+    const c = caminho; s = Math.max(0, Math.min(c.total, s));
+    let lo = 0, hi = c.acc.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c.acc[mid] <= s) lo = mid; else hi = mid; }
+    const a = c.pts[lo], b = c.pts[hi], f = (s - c.acc[lo]) / ((c.acc[hi] - c.acc[lo]) || 1);
+    return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, i: lo };
+  }
+  const suave = (f) => (f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2);
+  function estado(seg) {
+    const c = caminho; let m = seg % c.ciclo;
+    for (let i = 0; i < c.pernas.length; i++) {
+      const p = c.pernas[i];
+      if (m < p.dur) return { s: p.s0 + (p.s1 - p.s0) * suave(m / p.dur), parado: false };
+      m -= p.dur; const pz = i < c.pernas.length - 1 ? 1.6 : 2.6;
+      if (m < pz) return { s: p.s1, parado: true, virar: m / pz > 0.5 && i < c.pernas.length - 1 };
+      m -= pz;
+    }
+    return { s: 0, parado: true };
+  }
+
+  /* ---------- Montar cena com os dados ---------- */
+  function aplicarDados() {
+    const chave = JSON.stringify([dados.casa, dados.paradas, dados.caminho && dados.caminho.length, dados.rota && dados.rota.length]);
+    if (chave === chaveCena) return; chaveCena = chave;
+    const novoMundo = calcularMundo(dados), cc = [novoMundo.x0, novoMundo.y0, novoMundo.x1, novoMundo.y1].map((v) => v.toFixed(7)).join() + (dados.rota ? dados.rota.length : 0);
+    mundo = novoMundo;
+    if (din) { S.remove(din); din.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+    din = new T.Group(); S.add(din);
+    if (cc !== chaveChao) { chaveChao = cc; criarChao(); }
+    const casa = casinha(); casa.position.set(wx(dados.casa.lng), 0, wz(dados.casa.lat)); din.add(casa);
+    bandeiras = dados.paradas.filter((p) => p.lat != null).map((p) => { const b = bandeira(p); b.position.set(wx(p.lng), 0, wz(p.lat)); b.scale.setScalar(ESC_BAND); din.add(b); return b; });
+    proxBand = bandeiras.find((b) => b.userData.id === dados.proxId) || null;
+    montarCaminho(); t0 = null;
+    if (!caminho) { const c0 = { x: wx(dados.casa.lng) + 2.2, z: wz(dados.casa.lat) + 1.2 }; carro.position.set(c0.x, 0, c0.z); }
+    enquadrar(true);
+  }
+  /** Põe a câmera inclinada de um jeito que a casa e todas as bandeiras caibam na tela. */
+  function enquadrar(pular) {
+    if (!mundo || !dados) return;
+    const pts = [[wx(dados.casa.lng), wz(dados.casa.lat)]].concat(bandeiras.map((b) => [b.position.x, b.position.z]));
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    pts.forEach(([x, z]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ang = 44 * Math.PI / 180, dy = Math.sin(ang), dz = Math.cos(ang);
+    const topo = opc.modo === 'mini' ? 0.78 : 0.6, v = new T.Vector3();
+    const cabe = (d) => {
+      C.position.set(cx, d * dy, cz + d * dz); C.lookAt(cx, 0, cz); C.updateMatrixWorld();
+      return pts.every(([x, z]) => [[0, 0.2], [0, 3.6], [1.6, 3.2], [-1.6, 0.2]].every(([ox, oy]) => { v.set(x + ox, oy, z).project(C); return v.x > -0.86 && v.x < 0.86 && v.y > -0.84 && v.y < topo; }));
+    };
+    let d = 16; while (d < 400 && !cabe(d)) d *= 1.06;
+    camPos.x = cx; camPos.y = d * dy; camPos.z = cz + d * dz; camAlvo.x = cx; camAlvo.y = 0; camAlvo.z = cz;
+    S.fog.near = d * 1.2; S.fog.far = d * 2.6;
+    if (pular) { C.position.set(camPos.x, camPos.y, camPos.z); C.userData.alvo = { x: cx, y: 0, z: cz }; C.lookAt(cx, 0, cz); }
+    else { C.position.set(camPos.x, camPos.y, camPos.z); C.lookAt(cx, 0, cz); }
+  }
+
+  /* ---------- Toques ---------- */
+  function clique(e) {
+    if (!T) return;
+    if (opc.modo === 'mini') { if (opc.aoTocar) opc.aoTocar(null); return; }
+    const r = cv.getBoundingClientRect(), ray = new T.Raycaster();
+    ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1 }, C);
+    if (marcando && chao) {
+      const h = ray.intersectObject(chao); if (!h.length) return;
+      const p = h[0].point, x = p.x / mundo.k + mundo.xc, y = p.z / mundo.k + mundo.yc;
+      if (opc.aoMarcar) opc.aoMarcar(latDe(y), lngDe(x)); return;
+    }
+    const h = ray.intersectObjects(bandeiras, true);
+    if (h.length && opc.aoTocar) opc.aoTocar(h[0].object.userData.raiz.userData.id);
+  }
+
+  /* ---------- Animação ---------- */
+  function angMix(a, b, f) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * f; }
+  function quadroAnim(ts) {
+    raf = 0;
+    if (!cv.isConnected || document.hidden) return;
+    const mini = opc.modo === 'mini', reduz = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    quadro++; if (mini && quadro % 2) { raf = requestAnimationFrame(quadroAnim); return; }
+    if (t0 === null) { t0 = ts; ult = ts; }
+    const dt = Math.min(0.06, (ts - ult) / 1000); ult = ts; const t = ts / 1000;
+    let parado = true, acc = 0;
+    if (caminho) {
+      const e = reduz ? { s: 0, parado: true } : estado((ts - t0) / 1000);
+      const p = pontoEm(e.s), adiante = pontoEm(e.s + 0.6), atras = pontoEm(e.s - 0.6);
+      let alvoAng = Math.atan2(adiante.z - atras.z, adiante.x - atras.x);
+      if (e.virar) { const q = pontoEm(e.s + 1.2); alvoAng = Math.atan2(q.z - p.z, q.x - p.x); }
+      if (prevP === null) head = alvoAng;
+      head = angMix(head, alvoAng, 1 - Math.exp(-dt * 6));
+      carro.position.set(p.x, 0, p.z); carro.rotation.y = -head;
+      const dist = prevP ? Math.hypot(p.x - prevP.x, p.z - prevP.z) : 0; prevP = { x: p.x, z: p.z };
+      const v = dist / Math.max(dt, 1e-3); acc = (v - prevV) / Math.max(dt, 1e-3); prevV = v; parado = e.parado;
+      rodas.forEach((r) => { r.rotation.z -= dist / (RR * ESCALA_CARRO); });
+      caminho.fita.geometry.setDrawRange(0, p.i * 6);
+    }
+    tilt += (Math.max(-0.07, Math.min(0.07, -acc * 0.004)) - tilt) * Math.min(1, dt * 6);
+    ch.rotation.z = tilt; ch.position.y = parado ? Math.sin(ts * 0.025) * 0.012 : Math.abs(Math.sin(ts * 0.012)) * 0.04;
+    carro.updateMatrixWorld();
+    emit -= dt; if (!reduz && emit <= 0) { soltar(!parado && acc > 2); emit = parado ? 0.35 : 0.09; }
+    puffs.forEach((p) => {
+      if (!p.m.visible) return; p.age += dt; const f = p.age / p.life; if (f >= 1) { p.m.visible = false; return; }
+      p.m.position.y += dt * 0.9; p.m.position.x += p.vx * dt; p.m.position.z += p.vz * dt; p.m.scale.setScalar(p.s0 + f * 1.6); p.m.material.opacity = 0.75 * (1 - f) * (f < 0.1 ? f * 10 : 1);
+    });
+    bandeiras.forEach((g0) => {
+      const u = g0.userData, on = sel === u.id, alvo = ESC_BAND * (on ? 1.3 : (g0 === proxBand ? 1.1 : 1)) * (u.feito ? 0.85 : 1);
+      g0.scale.setScalar(g0.scale.x + (alvo - g0.scale.x) * Math.min(1, dt * 8));
+      u.giro.rotation.y = Math.atan2(C.position.x - g0.position.x, C.position.z - g0.position.z) - Math.PI / 2 + 0.35;
+      const forca = u.feito ? 0.05 : 0.13;
+      u.geos.forEach(([geo, b]) => { const a = geo.attributes.position; for (let i = 0; i < a.count; i++) { const x = b[i * 3]; a.array[i * 3 + 2] = b[i * 3 + 2] + Math.sin(x * 3.2 - t * 4 + u.fase) * forca * Math.min(1, x / 0.4); } a.needsUpdate = true; geo.computeVertexNormals(); });
+    });
+    const fr = (ts * 0.0011) % 1;
+    aneis.forEach((a, j) => { if (!proxBand) { a.material.opacity = 0; return; } const f = (fr + j * 0.5) % 1; a.position.set(proxBand.position.x, 0.09, proxBand.position.z); a.scale.setScalar(1 + f * 2.4); a.material.opacity = 0.85 * (1 - f); });
+    let px = camPos.x, py = camPos.y, pz = camPos.z, ax = camAlvo.x, ay = camAlvo.y, az = camAlvo.z;
+    if (modoCam === 'seguir' && !mini) { const fx = Math.cos(head), fz = Math.sin(head), q = carro.position; px = q.x - fx * 14; py = 10; pz = q.z - fz * 14; ax = q.x + fx * 6; ay = 0; az = q.z + fz * 6; }
+    const k = 1 - Math.exp(-dt * 2.5);
+    C.position.x += (px - C.position.x) * k; C.position.y += (py - C.position.y) * k; C.position.z += (pz - C.position.z) * k;
+    C.userData.alvo = C.userData.alvo || { x: ax, y: ay, z: az }; const al = C.userData.alvo; al.x += (ax - al.x) * k; al.y += (ay - al.y) * k; al.z += (az - al.z) * k; C.lookAt(al.x, al.y, al.z);
+    R.render(S, C);
+    if (!reduz) raf = requestAnimationFrame(quadroAnim);
+  }
+  function ligar() { if (!raf && cv && cv.isConnected && !document.hidden) raf = requestAnimationFrame(quadroAnim); }
+  function tamanho() {
+    if (!slot || !R) return; const w = slot.clientWidth, h = slot.clientHeight; if (!w || !h) return;
+    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, opc.modo === 'mini' ? 1.5 : 2)); R.setSize(w, h, false); C.aspect = w / h; C.updateProjectionMatrix();
+    if (Math.abs((C.userData.aspecto || 0) - C.aspect) > 0.01 || C.userData.modo !== opc.modo) { C.userData.aspecto = C.aspect; C.userData.modo = opc.modo; enquadrar(true); }
+    if (!raf) R.render(S, C);
+  }
+
+  /* ---------- API ---------- */
+  window.Mapa3D = {
+    /** Mostra o mapa dentro de el. dados: { casa:{lat,lng}, paradas:[{id,lat,lng,tipo:'e'|'r',num,feito}], proxId, rota:[[lat,lng]], caminho:[[lat,lng]], paradasCaminho:[[lat,lng]] } */
+    montar(el, d, o) {
+      slot = el; dados = d; opc = o || {};
+      return carregarThree().then(() => {
+        if (!T) iniciar3d();
+        if (falhou) { el.innerHTML = '<div class="mapa3d-erro">Este aparelho não consegue mostrar o mapa em 3D.<\/div>'; return; }
+        if (slot !== el || !el.isConnected) return;
+        if (cv.parentNode !== el) el.appendChild(cv);
+        el.classList.toggle('marcando', marcando);
+        if (ro) ro.disconnect(); ro = new ResizeObserver(tamanho); ro.observe(el);
+        aplicarDados(); tamanho(); ligar();
+      }).catch(() => { el.innerHTML = '<div class="mapa3d-erro">Sem internet para abrir o mapa agora.<\/div>'; });
+    },
+    soltar() { if (raf) cancelAnimationFrame(raf); raf = 0; slot = null; },
+    camera(m) { modoCam = m; },
+    selecionar(id) { sel = id; },
+    marcar(on) { marcando = !!on; if (slot) slot.classList.toggle('marcando', marcando); },
+  };
+})();
+
 </script>
 <script>
 const R = (function () {
@@ -548,7 +963,7 @@ return { CADEIRAS_POR_JOGO, statusLocacao, diasLocacao, percentualAcrescimo, cal
 <script>
 "use strict";
 (function () {
-const ICONS = {"homeVariantOutline":"M9,13H15V19H18V10L12,5.5L6,10V19H9V13M4,21V9L12,3L20,9V21H4Z","calendarMonthOutline":"M7 11H9V13H7V11M21 5V19C21 20.11 20.11 21 19 21H5C3.89 21 3 20.1 3 19V5C3 3.9 3.9 3 5 3H6V1H8V3H16V1H18V3H19C20.11 3 21 3.9 21 5M5 7H19V5H5V7M19 19V9H5V19H19M15 13V11H17V13H15M11 13V11H13V13H11M7 15H9V17H7V15M15 17V15H17V17H15M11 17V15H13V17H11Z","tableFurniture":"M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z","accountGroupOutline":"M12,5A3.5,3.5 0 0,0 8.5,8.5A3.5,3.5 0 0,0 12,12A3.5,3.5 0 0,0 15.5,8.5A3.5,3.5 0 0,0 12,5M12,7A1.5,1.5 0 0,1 13.5,8.5A1.5,1.5 0 0,1 12,10A1.5,1.5 0 0,1 10.5,8.5A1.5,1.5 0 0,1 12,7M5.5,8A2.5,2.5 0 0,0 3,10.5C3,11.44 3.53,12.25 4.29,12.68C4.65,12.88 5.06,13 5.5,13C5.94,13 6.35,12.88 6.71,12.68C7.08,12.47 7.39,12.17 7.62,11.81C6.89,10.86 6.5,9.7 6.5,8.5C6.5,8.41 6.5,8.31 6.5,8.22C6.2,8.08 5.86,8 5.5,8M18.5,8C18.14,8 17.8,8.08 17.5,8.22C17.5,8.31 17.5,8.41 17.5,8.5C17.5,9.7 17.11,10.86 16.38,11.81C16.5,12 16.63,12.15 16.78,12.3C16.94,12.45 17.1,12.58 17.29,12.68C17.65,12.88 18.06,13 18.5,13C18.94,13 19.35,12.88 19.71,12.68C20.47,12.25 21,11.44 21,10.5A2.5,2.5 0 0,0 18.5,8M12,14C9.66,14 5,15.17 5,17.5V19H19V17.5C19,15.17 14.34,14 12,14M4.71,14.55C2.78,14.78 0,15.76 0,17.5V19H3V17.07C3,16.06 3.69,15.22 4.71,14.55M19.29,14.55C20.31,15.22 21,16.06 21,17.07V19H24V17.5C24,15.76 21.22,14.78 19.29,14.55M12,16C13.53,16 15.24,16.5 16.23,17H7.77C8.76,16.5 10.47,16 12,16Z","cashMultiple":"M5,6H23V18H5V6M14,9A3,3 0 0,1 17,12A3,3 0 0,1 14,15A3,3 0 0,1 11,12A3,3 0 0,1 14,9M9,8A2,2 0 0,1 7,10V14A2,2 0 0,1 9,16H19A2,2 0 0,1 21,14V10A2,2 0 0,1 19,8H9M1,10H3V20H19V22H1V10Z","plus":"M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z","mapMarkerOutline":"M12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5M12,2A7,7 0 0,1 19,9C19,14.25 12,22 12,22C12,22 5,14.25 5,9A7,7 0 0,1 12,2M12,4A5,5 0 0,0 7,9C7,10 7,12 12,18.71C17,12 17,10 17,9A5,5 0 0,0 12,4Z","phoneOutline":"M20,15.5C18.8,15.5 17.5,15.3 16.4,14.9C16.3,14.9 16.2,14.9 16.1,14.9C15.8,14.9 15.6,15 15.4,15.2L13.2,17.4C10.4,15.9 8,13.6 6.6,10.8L8.8,8.6C9.1,8.3 9.2,7.9 9,7.6C8.7,6.5 8.5,5.2 8.5,4C8.5,3.5 8,3 7.5,3H4C3.5,3 3,3.5 3,4C3,13.4 10.6,21 20,21C20.5,21 21,20.5 21,20V16.5C21,16 20.5,15.5 20,15.5M5,5H6.5C6.6,5.9 6.8,6.8 7,7.6L5.8,8.8C5.4,7.6 5.1,6.3 5,5M19,19C17.7,18.9 16.4,18.6 15.2,18.2L16.4,17C17.2,17.2 18.1,17.4 19,17.4V19Z","chevronRight":"M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z","chevronLeft":"M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z","checkCircleOutline":"M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M12 20C7.59 20 4 16.41 4 12S7.59 4 12 4 20 7.59 20 12 16.41 20 12 20M16.59 7.58L10 14.17L7.41 11.59L6 13L10 17L18 9L16.59 7.58Z","alertCircleOutline":"M11,15H13V17H11V15M11,7H13V13H11V7M12,2C6.47,2 2,6.5 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z","seatOutline":"M15,5V12H9V5H15M15,3H9A2,2 0 0,0 7,5V14H17V5A2,2 0 0,0 15,3M22,10H19V13H22V10M5,10H2V13H5V10M20,15H4V21H6V17H18V21H20V15Z","packageVariantClosed":"M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5M12,4.15L10.11,5.22L16,8.61L17.96,7.5L12,4.15M6.04,7.5L12,10.85L13.96,9.75L8.08,6.35L6.04,7.5M5,15.91L11,19.29V12.58L5,9.21V15.91M19,15.91V9.21L13,12.58V19.29L19,15.91Z","pencilOutline":"M14.06,9L15,9.94L5.92,19H5V18.08L14.06,9M17.66,3C17.41,3 17.15,3.1 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18.17,3.09 17.92,3 17.66,3M14.06,6.19L3,17.25V21H6.75L17.81,9.94L14.06,6.19Z","trashCanOutline":"M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z","cashPlus":"M15 15V17H18V20H20V17H23V15H20V12H18V15M14.97 11.61C14.85 10.28 13.59 8.97 12 9C10.3 9.03 9 10.3 9 12C9 13.7 10.3 14.94 12 15C12.38 15 12.77 14.92 13.14 14.77C13.41 13.67 13.86 12.63 14.97 11.61M13 16H7C7 14.9 6.11 14 5 14V10C6.11 10 7 9.11 7 8H17C17 9.11 17.9 10 19 10V10.06C19.67 10.06 20.34 10.18 21 10.4V6H3V18H13.32C13.1 17.33 13 16.66 13 16Z","receiptTextOutline":"M19.5 3.5L18 2L16.5 3.5L15 2L13.5 3.5L12 2L10.5 3.5L9 2L7.5 3.5L6 2L4.5 3.5L3 2V22L4.5 20.5L6 22L7.5 20.5L9 22L10.5 20.5L12 22L13.5 20.5L15 22L16.5 20.5L18 22L19.5 20.5L21 22V2L19.5 3.5M19 19H5V5H19V19M6 15H18V17H6M6 11H18V13H6M6 7H18V9H6V7Z","close":"M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z","arrowLeft":"M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z","flaskOutline":"M5,19A1,1 0 0,0 6,20H18A1,1 0 0,0 19,19C19,18.79 18.93,18.59 18.82,18.43L13,8.35V4H11V8.35L5.18,18.43C5.07,18.59 5,18.79 5,19M6,22A3,3 0 0,1 3,19C3,18.4 3.18,17.84 3.5,17.37L9,7.81V6A1,1 0 0,1 8,5V4A2,2 0 0,1 10,2H14A2,2 0 0,1 16,4V5A1,1 0 0,1 15,6V7.81L20.5,17.37C20.82,17.84 21,18.4 21,19A3,3 0 0,1 18,22H6M13,16L14.34,14.66L16.27,18H7.73L10.39,13.39L13,16M12.5,12A0.5,0.5 0 0,1 13,12.5A0.5,0.5 0 0,1 12.5,13A0.5,0.5 0 0,1 12,12.5A0.5,0.5 0 0,1 12.5,12Z","cloudCheckOutline":"M13 19C13 19.34 13.04 19.67 13.09 20H6.5C5 20 3.69 19.5 2.61 18.43C1.54 17.38 1 16.09 1 14.58C1 13.28 1.39 12.12 2.17 11.1S4 9.43 5.25 9.15C5.67 7.62 6.5 6.38 7.75 5.43S10.42 4 12 4C13.95 4 15.6 4.68 16.96 6.04C18.32 7.4 19 9.05 19 11C20.15 11.13 21.1 11.63 21.86 12.5C22.37 13.07 22.7 13.71 22.86 14.42C21.82 13.54 20.5 13 19 13C18.89 13 18.79 13 18.68 13C18.62 13 18.56 13 18.5 13H17V11C17 9.62 16.5 8.44 15.54 7.46C14.56 6.5 13.38 6 12 6S9.44 6.5 8.46 7.46C7.5 8.44 7 9.62 7 11H6.5C5.53 11 4.71 11.34 4.03 12.03C3.34 12.71 3 13.53 3 14.5S3.34 16.29 4.03 17C4.71 17.66 5.53 18 6.5 18H13.09C13.04 18.33 13 18.66 13 19M17.75 19.43L16.16 17.84L15 19L17.75 22L22.5 17.25L21.34 15.84L17.75 19.43Z","calendarRefreshOutline":"M19 3H18V1H16V3H8V1H6V3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H14C13.4 20.5 12.9 19.8 12.5 19H5V9H19V10.6C19.7 10.7 20.4 10.9 21 11.3V5C21 3.9 20.1 3 19 3M19 7H5V5H19M18 12.5C19.1 12.5 20.1 12.9 20.8 13.7L22 12.5V16.5H18L19.8 14.7C19.3 14.3 18.7 14 18 14C16.6 14 15.5 15.1 15.5 16.5S16.6 19 18 19C18.8 19 19.5 18.6 20 18H21.7C21.1 19.5 19.7 20.5 18 20.5C15.8 20.5 14 18.7 14 16.5S15.8 12.5 18 12.5Z","minus":"M19,13H5V11H19V13Z","trayArrowDown":"M2 12H4V17H20V12H22V17C22 18.11 21.11 19 20 19H4C2.9 19 2 18.11 2 17V12M12 15L17.55 9.54L16.13 8.13L13 11.25V2H11V11.25L7.88 8.13L6.46 9.55L12 15Z","whatsapp":"M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2M12.05 3.67C14.25 3.67 16.31 4.53 17.87 6.09C19.42 7.65 20.28 9.72 20.28 11.92C20.28 16.46 16.58 20.15 12.04 20.15C10.56 20.15 9.11 19.76 7.85 19L7.55 18.83L4.43 19.65L5.26 16.61L5.06 16.29C4.24 15 3.8 13.47 3.8 11.91C3.81 7.37 7.5 3.67 12.05 3.67M8.53 7.33C8.37 7.33 8.1 7.39 7.87 7.64C7.65 7.89 7 8.5 7 9.71C7 10.93 7.89 12.1 8 12.27C8.14 12.44 9.76 14.94 12.25 16C12.84 16.27 13.3 16.42 13.66 16.53C14.25 16.72 14.79 16.69 15.22 16.63C15.7 16.56 16.68 16.03 16.89 15.45C17.1 14.87 17.1 14.38 17.04 14.27C16.97 14.17 16.81 14.11 16.56 14C16.31 13.86 15.09 13.26 14.87 13.18C14.64 13.1 14.5 13.06 14.31 13.3C14.15 13.55 13.67 14.11 13.53 14.27C13.38 14.44 13.24 14.46 13 14.34C12.74 14.21 11.94 13.95 11 13.11C10.26 12.45 9.77 11.64 9.62 11.39C9.5 11.15 9.61 11 9.73 10.89C9.84 10.78 10 10.6 10.1 10.45C10.23 10.31 10.27 10.2 10.35 10.04C10.43 9.87 10.39 9.73 10.33 9.61C10.27 9.5 9.77 8.26 9.56 7.77C9.36 7.29 9.16 7.35 9 7.34C8.86 7.34 8.7 7.33 8.53 7.33Z","contentCopy":"M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z","trayArrowUp":"M2 12H4V17H20V12H22V17C22 18.11 21.11 19 20 19H4C2.9 19 2 18.11 2 17V12M12 2L6.46 7.46L7.88 8.88L11 5.75V15H13V5.75L16.13 8.88L17.55 7.45L12 2Z","backupRestore":"M12,3A9,9 0 0,0 3,12H0L4,16L8,12H5A7,7 0 0,1 12,5A7,7 0 0,1 19,12A7,7 0 0,1 12,19C10.5,19 9.09,18.5 7.94,17.7L6.5,19.14C8.04,20.3 9.94,21 12,21A9,9 0 0,0 21,12A9,9 0 0,0 12,3M14,12A2,2 0 0,0 12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12Z","shareVariant":"M18,16.08C17.24,16.08 16.56,16.38 16.04,16.85L8.91,12.7C8.96,12.47 9,12.24 9,12C9,11.76 8.96,11.53 8.91,11.3L15.96,7.19C16.5,7.69 17.21,8 18,8A3,3 0 0,0 21,5A3,3 0 0,0 18,2A3,3 0 0,0 15,5C15,5.24 15.04,5.47 15.09,5.7L8.04,9.81C7.5,9.31 6.79,9 6,9A3,3 0 0,0 3,12A3,3 0 0,0 6,15C6.79,15 7.5,14.69 8.04,14.19L15.16,18.34C15.11,18.55 15.08,18.77 15.08,19C15.08,20.61 16.39,21.91 18,21.91C19.61,21.91 20.92,20.61 20.92,19A2.92,2.92 0 0,0 18,16.08Z","databaseExportOutline":"M17.86 18L18.9 19C17.5 20.2 14.94 21 12 21C7.59 21 4 19.21 4 17V7C4 4.79 7.58 3 12 3C14.95 3 17.5 3.8 18.9 5L17.86 6L17.5 6.4C16.65 5.77 14.78 5 12 5C8.13 5 6 6.5 6 7S8.13 9 12 9C13.37 9 14.5 8.81 15.42 8.54L16.38 9.5H13.5V10.92C13 10.97 12.5 11 12 11C9.61 11 7.47 10.47 6 9.64V12.45C7.3 13.4 9.58 14 12 14C12.5 14 13 13.97 13.5 13.92V14.5H16.38L15.38 15.5L15.5 15.61C14.41 15.86 13.24 16 12 16C9.72 16 7.61 15.55 6 14.77V17C6 17.5 8.13 19 12 19C14.78 19 16.65 18.23 17.5 17.61L17.86 18M18.92 7.08L17.5 8.5L20 11H15V13H20L17.5 15.5L18.92 16.92L23.84 12L18.92 7.08Z","cellphoneArrowDown":"M17,1H7A2,2 0 0,0 5,3V21A2,2 0 0,0 7,23H17A2,2 0 0,0 19,21V3A2,2 0 0,0 17,1M17,19H7V5H17V19M16,13H13V8H11V13H8L12,17L16,13Z","cogOutline":"M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10M10,22C9.75,22 9.54,21.82 9.5,21.58L9.13,18.93C8.5,18.68 7.96,18.34 7.44,17.94L4.95,18.95C4.73,19.03 4.46,18.95 4.34,18.73L2.34,15.27C2.21,15.05 2.27,14.78 2.46,14.63L4.57,12.97L4.5,12L4.57,11L2.46,9.37C2.27,9.22 2.21,8.95 2.34,8.73L4.34,5.27C4.46,5.05 4.73,4.96 4.95,5.05L7.44,6.05C7.96,5.66 8.5,5.32 9.13,5.07L9.5,2.42C9.54,2.18 9.75,2 10,2H14C14.25,2 14.46,2.18 14.5,2.42L14.87,5.07C15.5,5.32 16.04,5.66 16.56,6.05L19.05,5.05C19.27,4.96 19.54,5.05 19.66,5.27L21.66,8.73C21.79,8.95 21.73,9.22 21.54,9.37L19.43,11L19.5,12L19.43,13L21.54,14.63C21.73,14.78 21.79,15.05 21.66,15.27L19.66,18.73C19.54,18.95 19.27,19.04 19.05,18.95L16.56,17.95C16.04,18.34 15.5,18.68 14.87,18.93L14.5,21.58C14.46,21.82 14.25,22 14,22H10M11.25,4L10.88,6.61C9.68,6.86 8.62,7.5 7.85,8.39L5.44,7.35L4.69,8.65L6.8,10.2C6.4,11.37 6.4,12.64 6.8,13.8L4.68,15.36L5.43,16.66L7.86,15.62C8.63,16.5 9.68,17.14 10.87,17.38L11.24,20H12.76L13.13,17.39C14.32,17.14 15.37,16.5 16.14,15.62L18.57,16.66L19.32,15.36L17.2,13.81C17.6,12.64 17.6,11.37 17.2,10.2L19.31,8.65L18.56,7.35L16.15,8.39C15.38,7.5 14.32,6.86 13.12,6.62L12.75,4H11.25Z","exportVariant":"M12,1L8,5H11V14H13V5H16M18,23H6C4.89,23 4,22.1 4,21V9A2,2 0 0,1 6,7H9V9H6V21H18V9H15V7H18A2,2 0 0,1 20,9V21A2,2 0 0,1 18,23Z","check":"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z","chevronDown":"M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z","calendarToday":"M7,10H12V15H7M19,19H5V8H19M19,3H18V1H16V3H8V1H6V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3Z","clipboardCheckOutline":"M19,3H14.82C14.4,1.84 13.3,1 12,1C10.7,1 9.6,1.84 9.18,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M12,3A1,1 0 0,1 13,4A1,1 0 0,1 12,5A1,1 0 0,1 11,4A1,1 0 0,1 12,3M7,7H17V5H19V19H5V5H7V7M7.5,13.5L9,12L11,14L15.5,9.5L17,11L11,17L7.5,13.5Z","pound":"M5.41,21L6.12,17H2.12L2.47,15H6.47L7.53,9H3.53L3.88,7H7.88L8.59,3H10.59L9.88,7H15.88L16.59,3H18.59L17.88,7H21.88L21.53,9H17.53L16.47,15H20.47L20.12,17H16.12L15.41,21H13.41L14.12,17H8.12L7.41,21H5.41M9.53,9L8.47,15H14.47L15.53,9H9.53Z","logout":"M17 7L15.59 8.41L18.17 11H8V13H18.17L15.59 15.58L17 17L22 12M4 5H12V3H4C2.9 3 2 3.9 2 5V19C2 20.1 2.9 21 4 21H12V19H4V5Z"};
+const ICONS = {"homeVariantOutline":"M9,13H15V19H18V10L12,5.5L6,10V19H9V13M4,21V9L12,3L20,9V21H4Z","calendarMonthOutline":"M7 11H9V13H7V11M21 5V19C21 20.11 20.11 21 19 21H5C3.89 21 3 20.1 3 19V5C3 3.9 3.9 3 5 3H6V1H8V3H16V1H18V3H19C20.11 3 21 3.9 21 5M5 7H19V5H5V7M19 19V9H5V19H19M15 13V11H17V13H15M11 13V11H13V13H11M7 15H9V17H7V15M15 17V15H17V17H15M11 17V15H13V17H11Z","tableFurniture":"M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z","accountGroupOutline":"M12,5A3.5,3.5 0 0,0 8.5,8.5A3.5,3.5 0 0,0 12,12A3.5,3.5 0 0,0 15.5,8.5A3.5,3.5 0 0,0 12,5M12,7A1.5,1.5 0 0,1 13.5,8.5A1.5,1.5 0 0,1 12,10A1.5,1.5 0 0,1 10.5,8.5A1.5,1.5 0 0,1 12,7M5.5,8A2.5,2.5 0 0,0 3,10.5C3,11.44 3.53,12.25 4.29,12.68C4.65,12.88 5.06,13 5.5,13C5.94,13 6.35,12.88 6.71,12.68C7.08,12.47 7.39,12.17 7.62,11.81C6.89,10.86 6.5,9.7 6.5,8.5C6.5,8.41 6.5,8.31 6.5,8.22C6.2,8.08 5.86,8 5.5,8M18.5,8C18.14,8 17.8,8.08 17.5,8.22C17.5,8.31 17.5,8.41 17.5,8.5C17.5,9.7 17.11,10.86 16.38,11.81C16.5,12 16.63,12.15 16.78,12.3C16.94,12.45 17.1,12.58 17.29,12.68C17.65,12.88 18.06,13 18.5,13C18.94,13 19.35,12.88 19.71,12.68C20.47,12.25 21,11.44 21,10.5A2.5,2.5 0 0,0 18.5,8M12,14C9.66,14 5,15.17 5,17.5V19H19V17.5C19,15.17 14.34,14 12,14M4.71,14.55C2.78,14.78 0,15.76 0,17.5V19H3V17.07C3,16.06 3.69,15.22 4.71,14.55M19.29,14.55C20.31,15.22 21,16.06 21,17.07V19H24V17.5C24,15.76 21.22,14.78 19.29,14.55M12,16C13.53,16 15.24,16.5 16.23,17H7.77C8.76,16.5 10.47,16 12,16Z","cashMultiple":"M5,6H23V18H5V6M14,9A3,3 0 0,1 17,12A3,3 0 0,1 14,15A3,3 0 0,1 11,12A3,3 0 0,1 14,9M9,8A2,2 0 0,1 7,10V14A2,2 0 0,1 9,16H19A2,2 0 0,1 21,14V10A2,2 0 0,1 19,8H9M1,10H3V20H19V22H1V10Z","plus":"M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z","mapMarkerOutline":"M12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5M12,2A7,7 0 0,1 19,9C19,14.25 12,22 12,22C12,22 5,14.25 5,9A7,7 0 0,1 12,2M12,4A5,5 0 0,0 7,9C7,10 7,12 12,18.71C17,12 17,10 17,9A5,5 0 0,0 12,4Z","phoneOutline":"M20,15.5C18.8,15.5 17.5,15.3 16.4,14.9C16.3,14.9 16.2,14.9 16.1,14.9C15.8,14.9 15.6,15 15.4,15.2L13.2,17.4C10.4,15.9 8,13.6 6.6,10.8L8.8,8.6C9.1,8.3 9.2,7.9 9,7.6C8.7,6.5 8.5,5.2 8.5,4C8.5,3.5 8,3 7.5,3H4C3.5,3 3,3.5 3,4C3,13.4 10.6,21 20,21C20.5,21 21,20.5 21,20V16.5C21,16 20.5,15.5 20,15.5M5,5H6.5C6.6,5.9 6.8,6.8 7,7.6L5.8,8.8C5.4,7.6 5.1,6.3 5,5M19,19C17.7,18.9 16.4,18.6 15.2,18.2L16.4,17C17.2,17.2 18.1,17.4 19,17.4V19Z","chevronRight":"M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z","chevronLeft":"M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z","checkCircleOutline":"M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M12 20C7.59 20 4 16.41 4 12S7.59 4 12 4 20 7.59 20 12 16.41 20 12 20M16.59 7.58L10 14.17L7.41 11.59L6 13L10 17L18 9L16.59 7.58Z","alertCircleOutline":"M11,15H13V17H11V15M11,7H13V13H11V7M12,2C6.47,2 2,6.5 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z","seatOutline":"M15,5V12H9V5H15M15,3H9A2,2 0 0,0 7,5V14H17V5A2,2 0 0,0 15,3M22,10H19V13H22V10M5,10H2V13H5V10M20,15H4V21H6V17H18V21H20V15Z","packageVariantClosed":"M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5M12,4.15L10.11,5.22L16,8.61L17.96,7.5L12,4.15M6.04,7.5L12,10.85L13.96,9.75L8.08,6.35L6.04,7.5M5,15.91L11,19.29V12.58L5,9.21V15.91M19,15.91V9.21L13,12.58V19.29L19,15.91Z","pencilOutline":"M14.06,9L15,9.94L5.92,19H5V18.08L14.06,9M17.66,3C17.41,3 17.15,3.1 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18.17,3.09 17.92,3 17.66,3M14.06,6.19L3,17.25V21H6.75L17.81,9.94L14.06,6.19Z","trashCanOutline":"M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M7,6H17V19H7V6M9,8V17H11V8H9M13,8V17H15V8H13Z","cashPlus":"M15 15V17H18V20H20V17H23V15H20V12H18V15M14.97 11.61C14.85 10.28 13.59 8.97 12 9C10.3 9.03 9 10.3 9 12C9 13.7 10.3 14.94 12 15C12.38 15 12.77 14.92 13.14 14.77C13.41 13.67 13.86 12.63 14.97 11.61M13 16H7C7 14.9 6.11 14 5 14V10C6.11 10 7 9.11 7 8H17C17 9.11 17.9 10 19 10V10.06C19.67 10.06 20.34 10.18 21 10.4V6H3V18H13.32C13.1 17.33 13 16.66 13 16Z","receiptTextOutline":"M19.5 3.5L18 2L16.5 3.5L15 2L13.5 3.5L12 2L10.5 3.5L9 2L7.5 3.5L6 2L4.5 3.5L3 2V22L4.5 20.5L6 22L7.5 20.5L9 22L10.5 20.5L12 22L13.5 20.5L15 22L16.5 20.5L18 22L19.5 20.5L21 22V2L19.5 3.5M19 19H5V5H19V19M6 15H18V17H6M6 11H18V13H6M6 7H18V9H6V7Z","close":"M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z","arrowLeft":"M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z","flaskOutline":"M5,19A1,1 0 0,0 6,20H18A1,1 0 0,0 19,19C19,18.79 18.93,18.59 18.82,18.43L13,8.35V4H11V8.35L5.18,18.43C5.07,18.59 5,18.79 5,19M6,22A3,3 0 0,1 3,19C3,18.4 3.18,17.84 3.5,17.37L9,7.81V6A1,1 0 0,1 8,5V4A2,2 0 0,1 10,2H14A2,2 0 0,1 16,4V5A1,1 0 0,1 15,6V7.81L20.5,17.37C20.82,17.84 21,18.4 21,19A3,3 0 0,1 18,22H6M13,16L14.34,14.66L16.27,18H7.73L10.39,13.39L13,16M12.5,12A0.5,0.5 0 0,1 13,12.5A0.5,0.5 0 0,1 12.5,13A0.5,0.5 0 0,1 12,12.5A0.5,0.5 0 0,1 12.5,12Z","cloudCheckOutline":"M13 19C13 19.34 13.04 19.67 13.09 20H6.5C5 20 3.69 19.5 2.61 18.43C1.54 17.38 1 16.09 1 14.58C1 13.28 1.39 12.12 2.17 11.1S4 9.43 5.25 9.15C5.67 7.62 6.5 6.38 7.75 5.43S10.42 4 12 4C13.95 4 15.6 4.68 16.96 6.04C18.32 7.4 19 9.05 19 11C20.15 11.13 21.1 11.63 21.86 12.5C22.37 13.07 22.7 13.71 22.86 14.42C21.82 13.54 20.5 13 19 13C18.89 13 18.79 13 18.68 13C18.62 13 18.56 13 18.5 13H17V11C17 9.62 16.5 8.44 15.54 7.46C14.56 6.5 13.38 6 12 6S9.44 6.5 8.46 7.46C7.5 8.44 7 9.62 7 11H6.5C5.53 11 4.71 11.34 4.03 12.03C3.34 12.71 3 13.53 3 14.5S3.34 16.29 4.03 17C4.71 17.66 5.53 18 6.5 18H13.09C13.04 18.33 13 18.66 13 19M17.75 19.43L16.16 17.84L15 19L17.75 22L22.5 17.25L21.34 15.84L17.75 19.43Z","calendarRefreshOutline":"M19 3H18V1H16V3H8V1H6V3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H14C13.4 20.5 12.9 19.8 12.5 19H5V9H19V10.6C19.7 10.7 20.4 10.9 21 11.3V5C21 3.9 20.1 3 19 3M19 7H5V5H19M18 12.5C19.1 12.5 20.1 12.9 20.8 13.7L22 12.5V16.5H18L19.8 14.7C19.3 14.3 18.7 14 18 14C16.6 14 15.5 15.1 15.5 16.5S16.6 19 18 19C18.8 19 19.5 18.6 20 18H21.7C21.1 19.5 19.7 20.5 18 20.5C15.8 20.5 14 18.7 14 16.5S15.8 12.5 18 12.5Z","minus":"M19,13H5V11H19V13Z","trayArrowDown":"M2 12H4V17H20V12H22V17C22 18.11 21.11 19 20 19H4C2.9 19 2 18.11 2 17V12M12 15L17.55 9.54L16.13 8.13L13 11.25V2H11V11.25L7.88 8.13L6.46 9.55L12 15Z","whatsapp":"M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2M12.05 3.67C14.25 3.67 16.31 4.53 17.87 6.09C19.42 7.65 20.28 9.72 20.28 11.92C20.28 16.46 16.58 20.15 12.04 20.15C10.56 20.15 9.11 19.76 7.85 19L7.55 18.83L4.43 19.65L5.26 16.61L5.06 16.29C4.24 15 3.8 13.47 3.8 11.91C3.81 7.37 7.5 3.67 12.05 3.67M8.53 7.33C8.37 7.33 8.1 7.39 7.87 7.64C7.65 7.89 7 8.5 7 9.71C7 10.93 7.89 12.1 8 12.27C8.14 12.44 9.76 14.94 12.25 16C12.84 16.27 13.3 16.42 13.66 16.53C14.25 16.72 14.79 16.69 15.22 16.63C15.7 16.56 16.68 16.03 16.89 15.45C17.1 14.87 17.1 14.38 17.04 14.27C16.97 14.17 16.81 14.11 16.56 14C16.31 13.86 15.09 13.26 14.87 13.18C14.64 13.1 14.5 13.06 14.31 13.3C14.15 13.55 13.67 14.11 13.53 14.27C13.38 14.44 13.24 14.46 13 14.34C12.74 14.21 11.94 13.95 11 13.11C10.26 12.45 9.77 11.64 9.62 11.39C9.5 11.15 9.61 11 9.73 10.89C9.84 10.78 10 10.6 10.1 10.45C10.23 10.31 10.27 10.2 10.35 10.04C10.43 9.87 10.39 9.73 10.33 9.61C10.27 9.5 9.77 8.26 9.56 7.77C9.36 7.29 9.16 7.35 9 7.34C8.86 7.34 8.7 7.33 8.53 7.33Z","contentCopy":"M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z","trayArrowUp":"M2 12H4V17H20V12H22V17C22 18.11 21.11 19 20 19H4C2.9 19 2 18.11 2 17V12M12 2L6.46 7.46L7.88 8.88L11 5.75V15H13V5.75L16.13 8.88L17.55 7.45L12 2Z","backupRestore":"M12,3A9,9 0 0,0 3,12H0L4,16L8,12H5A7,7 0 0,1 12,5A7,7 0 0,1 19,12A7,7 0 0,1 12,19C10.5,19 9.09,18.5 7.94,17.7L6.5,19.14C8.04,20.3 9.94,21 12,21A9,9 0 0,0 21,12A9,9 0 0,0 12,3M14,12A2,2 0 0,0 12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12Z","shareVariant":"M18,16.08C17.24,16.08 16.56,16.38 16.04,16.85L8.91,12.7C8.96,12.47 9,12.24 9,12C9,11.76 8.96,11.53 8.91,11.3L15.96,7.19C16.5,7.69 17.21,8 18,8A3,3 0 0,0 21,5A3,3 0 0,0 18,2A3,3 0 0,0 15,5C15,5.24 15.04,5.47 15.09,5.7L8.04,9.81C7.5,9.31 6.79,9 6,9A3,3 0 0,0 3,12A3,3 0 0,0 6,15C6.79,15 7.5,14.69 8.04,14.19L15.16,18.34C15.11,18.55 15.08,18.77 15.08,19C15.08,20.61 16.39,21.91 18,21.91C19.61,21.91 20.92,20.61 20.92,19A2.92,2.92 0 0,0 18,16.08Z","databaseExportOutline":"M17.86 18L18.9 19C17.5 20.2 14.94 21 12 21C7.59 21 4 19.21 4 17V7C4 4.79 7.58 3 12 3C14.95 3 17.5 3.8 18.9 5L17.86 6L17.5 6.4C16.65 5.77 14.78 5 12 5C8.13 5 6 6.5 6 7S8.13 9 12 9C13.37 9 14.5 8.81 15.42 8.54L16.38 9.5H13.5V10.92C13 10.97 12.5 11 12 11C9.61 11 7.47 10.47 6 9.64V12.45C7.3 13.4 9.58 14 12 14C12.5 14 13 13.97 13.5 13.92V14.5H16.38L15.38 15.5L15.5 15.61C14.41 15.86 13.24 16 12 16C9.72 16 7.61 15.55 6 14.77V17C6 17.5 8.13 19 12 19C14.78 19 16.65 18.23 17.5 17.61L17.86 18M18.92 7.08L17.5 8.5L20 11H15V13H20L17.5 15.5L18.92 16.92L23.84 12L18.92 7.08Z","cellphoneArrowDown":"M17,1H7A2,2 0 0,0 5,3V21A2,2 0 0,0 7,23H17A2,2 0 0,0 19,21V3A2,2 0 0,0 17,1M17,19H7V5H17V19M16,13H13V8H11V13H8L12,17L16,13Z","cogOutline":"M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10M10,22C9.75,22 9.54,21.82 9.5,21.58L9.13,18.93C8.5,18.68 7.96,18.34 7.44,17.94L4.95,18.95C4.73,19.03 4.46,18.95 4.34,18.73L2.34,15.27C2.21,15.05 2.27,14.78 2.46,14.63L4.57,12.97L4.5,12L4.57,11L2.46,9.37C2.27,9.22 2.21,8.95 2.34,8.73L4.34,5.27C4.46,5.05 4.73,4.96 4.95,5.05L7.44,6.05C7.96,5.66 8.5,5.32 9.13,5.07L9.5,2.42C9.54,2.18 9.75,2 10,2H14C14.25,2 14.46,2.18 14.5,2.42L14.87,5.07C15.5,5.32 16.04,5.66 16.56,6.05L19.05,5.05C19.27,4.96 19.54,5.05 19.66,5.27L21.66,8.73C21.79,8.95 21.73,9.22 21.54,9.37L19.43,11L19.5,12L19.43,13L21.54,14.63C21.73,14.78 21.79,15.05 21.66,15.27L19.66,18.73C19.54,18.95 19.27,19.04 19.05,18.95L16.56,17.95C16.04,18.34 15.5,18.68 14.87,18.93L14.5,21.58C14.46,21.82 14.25,22 14,22H10M11.25,4L10.88,6.61C9.68,6.86 8.62,7.5 7.85,8.39L5.44,7.35L4.69,8.65L6.8,10.2C6.4,11.37 6.4,12.64 6.8,13.8L4.68,15.36L5.43,16.66L7.86,15.62C8.63,16.5 9.68,17.14 10.87,17.38L11.24,20H12.76L13.13,17.39C14.32,17.14 15.37,16.5 16.14,15.62L18.57,16.66L19.32,15.36L17.2,13.81C17.6,12.64 17.6,11.37 17.2,10.2L19.31,8.65L18.56,7.35L16.15,8.39C15.38,7.5 14.32,6.86 13.12,6.62L12.75,4H11.25Z","exportVariant":"M12,1L8,5H11V14H13V5H16M18,23H6C4.89,23 4,22.1 4,21V9A2,2 0 0,1 6,7H9V9H6V21H18V9H15V7H18A2,2 0 0,1 20,9V21A2,2 0 0,1 18,23Z","check":"M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z","chevronDown":"M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z","calendarToday":"M7,10H12V15H7M19,19H5V8H19M19,3H18V1H16V3H8V1H6V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3Z","clipboardCheckOutline":"M19,3H14.82C14.4,1.84 13.3,1 12,1C10.7,1 9.6,1.84 9.18,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M12,3A1,1 0 0,1 13,4A1,1 0 0,1 12,5A1,1 0 0,1 11,4A1,1 0 0,1 12,3M7,7H17V5H19V19H5V5H7V7M7.5,13.5L9,12L11,14L15.5,9.5L17,11L11,17L7.5,13.5Z","pound":"M5.41,21L6.12,17H2.12L2.47,15H6.47L7.53,9H3.53L3.88,7H7.88L8.59,3H10.59L9.88,7H15.88L16.59,3H18.59L17.88,7H21.88L21.53,9H17.53L16.47,15H20.47L20.12,17H16.12L15.41,21H13.41L14.12,17H8.12L7.41,21H5.41M9.53,9L8.47,15H14.47L15.53,9H9.53Z","logout":"M17 7L15.59 8.41L18.17 11H8V13H18.17L15.59 15.58L17 17L22 12M4 5H12V3H4C2.9 3 2 3.9 2 5V19C2 20.1 2.9 21 4 21H12V19H4V5Z","crosshairsGps":"M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M3.05,13H1V11H3.05C3.5,6.83 6.83,3.5 11,3.05V1H13V3.05C17.17,3.5 20.5,6.83 20.95,11H23V13H20.95C20.5,17.17 17.17,20.5 13,20.95V23H11V20.95C6.83,20.5 3.5,17.17 3.05,13M12,5A7,7 0 0,0 5,12A7,7 0 0,0 12,19A7,7 0 0,0 19,12A7,7 0 0,0 12,5Z"};
 const $ = (s) => document.querySelector(s);
 
 /* ================= Utilidades ================= */
@@ -894,6 +1309,7 @@ function render(topo) {
     : '';
   $('#view').innerHTML = v.html;
   if (v.mount) v.mount();
+  montarMapa();
   $('#tabs').innerHTML = '<div class="in">' + TABS.map((t) => '<button data-act="tab" data-tab="' + t[0] + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '><span class="tabico">' + ic(t[2], 24) + '<\/span><span>' + t[1] + '<\/span><\/button>').join('') + '<\/div>';
   renderBanner();
   if (topo) window.scrollTo(0, 0);
@@ -1311,7 +1727,7 @@ function rotaHoje(locs, hoje) {
   let h = '<section class="rota" aria-label="Rota de hoje"><div class="rota-head"><h2 class="rota-tit">Rota de hoje<\/h2><span class="muted">' + SEMANA_EXT[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()] + '<\/span><\/div>';
   if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.<\/p>';
   else {
-    h += cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '<\/b> de ' + total + ' feitos<\/div>';
+    h += blocoMapaMini(planoRota(hoje)) + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '<\/b> de ' + total + ' feitos<\/div>';
     if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar<\/div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
     if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher<\/div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
   }
@@ -1322,6 +1738,186 @@ function rotaHoje(locs, hoje) {
       (ra.rec.length ? '<div class="ag-gt" style="margin-top:10px">' + ic('trayArrowDown', 18) + 'Recolher<\/div>' + ra.rec.map((l) => linhaRota(l, 'rec', hoje, false)).join('') : '') + '<\/details>';
   } else h += '<p class="amanha-vazio muted">Amanhã: nada marcado.<\/p>';
   return h + '<\/section>';
+}
+
+/* ================= Mapa da rota: endereços no mapa, ordem das paradas e caminho pelas ruas ================= */
+const CASA_PADRAO = 'Rua Almirante Jaceguai, 50, Isaura Parente, Rio Branco, AC';
+const RB_CAIXA = '-68.35,-9.6,-67.4,-10.35'; // região de Rio Branco, para a busca não achar rua com o mesmo nome em outra cidade
+const LS_ROTA = LS_KEY + '-rota';
+let mapaSel = null, mapaCam = 'geral', marcandoId = null;
+function cfgCasa() { const c = S.config.find((x) => x.id === 'casa') || {}; return { endereco: (c.endereco || '').trim() || CASA_PADRAO }; }
+function chaveGeo(end) { return norm(end).replace(/[.\/#$\[\]~*]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function geoDe(end) { const g = ((S.config.find((x) => x.id === 'geo') || {}).mapa || {})[chaveGeo(end)]; return !g ? null : g.lat != null ? g : 'nao'; }
+function guardarGeo(end, g) {
+  const atualG = S.config.find((x) => x.id === 'geo') || { id: 'geo', mapa: {} };
+  const mapa = Object.assign({}, atualG.mapa); mapa[chaveGeo(end)] = Object.assign({ end: end }, g);
+  put('config', { id: 'geo', mapa: mapa }); aoMudarDados();
+}
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let geoFila = [], geoAtivo = false, geoTentado = {};
+window.addEventListener('online', () => { geoTentado = {}; aoMudarDados(); });
+function pedirGeo(end) { const k = chaveGeo(end); if (!k || geoTentado[k]) return; geoTentado[k] = 1; geoFila.push(end); if (!geoAtivo) rodarGeo(); }
+async function rodarGeo() {
+  geoAtivo = true;
+  while (geoFila.length) { const end = geoFila.shift(); const g = await buscarEndereco(end); if (g) guardarGeo(end, g); await espera(1100); } // o serviço pede no máximo 1 busca por segundo
+  geoAtivo = false;
+}
+/** Acha o endereço no mapa (OpenStreetMap). Devolve {lat,lng}, {nao} se não achou, ou null se não deu para buscar (sem internet). */
+async function buscarEndereco(end) {
+  const url = (q) => 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&bounded=1&viewbox=' + RB_CAIXA + '&q=' + encodeURIComponent(q);
+  const tenta = async (q) => { const r = await fetch(url(q)); if (!r.ok) throw new Error('busca ' + r.status); const j = await r.json(); return j && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null; };
+  const cidade = /rio branco/i.test(end) ? '' : ', Rio Branco, Acre';
+  try {
+    let g = await tenta(end + cidade);
+    if (!g) { // sem o número da casa, ao menos acha a rua
+      const s = end.replace(/\b(n[ºo°.]?\s*)?\d+[a-z]?\b/gi, ' ').replace(/(\s*,\s*)+/g, ', ').replace(/\s+/g, ' ').replace(/^[,\s]+|[,\s]+$/g, '');
+      if (s && s !== end) { await espera(1100); g = await tenta(s + cidade); if (g) g.aprox = true; }
+    }
+    return g || { nao: hojeISO() };
+  } catch (e) { return null; }
+}
+const distM = (a, b) => { const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) * r / 2), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * 6371000; };
+
+/** Paradas de hoje (entregas e recolhimentos) com o lugar no mapa, numeradas na ordem da rota. */
+let rotaCache = (function () { try { return JSON.parse(localStorage.getItem(LS_ROTA) || 'null') || {}; } catch (e) { return {}; } })();
+let rotaBuscando = '';
+function planoRota(hoje) {
+  const r = rotaDe(locacoes(), hoje, hoje), ps = [];
+  r.ent.forEach((l) => ps.push({ l: l, tipo: 'e', feito: !!l.entregue_em, quando: l.feito_ent_em || '' }));
+  r.rec.forEach((l) => ps.push({ l: l, tipo: 'r', feito: !!l.data_devolucao_real, quando: l.feito_rec_em || '' }));
+  ps.forEach((p) => {
+    p.id = p.tipo + ':' + p.l.id; p.end = String(p.l.endereco || '').trim(); p.nome = p.l.cliente_nome;
+    const g = p.end ? geoDe(p.end) : null;
+    if (g && g !== 'nao') { p.lat = g.lat; p.lng = g.lng; p.aprox = !!g.aprox; }
+    p.sit = !p.end ? 'semEnd' : g === 'nao' ? 'nao' : !g ? 'buscando' : '';
+    if (p.sit === 'buscando') pedirGeo(p.end);
+  });
+  const casaEnd = cfgCasa().endereco, gc = geoDe(casaEnd);
+  if (!gc) pedirGeo(casaEnd);
+  const casa = gc && gc !== 'nao' ? { lat: gc.lat, lng: gc.lng, end: casaEnd } : null;
+  const feitos = ps.filter((p) => p.feito && p.lat != null).sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+  const pend = ps.filter((p) => !p.feito && p.lat != null);
+  const ini = feitos.length ? feitos[feitos.length - 1] : casa;
+  let ordem = null, caminho = null, km = null, min = null;
+  if (ini && pend.length) {
+    const chave = JSON.stringify([[ini.lat, ini.lng], pend.map((p) => [p.id, p.lat, p.lng])]);
+    const c = rotaCache[chave];
+    if (c) { ordem = c.ordem; caminho = c.caminho; km = c.km; min = c.min; }
+    else if (rotaBuscando !== chave) calcularRota(chave, ini, pend);
+    if (!ordem) { // enquanto o caminho pelas ruas não chega: mais perto em linha reta
+      ordem = []; let cur = ini; const resto = pend.slice();
+      while (resto.length) { resto.sort((a, b) => distM(cur, a) - distM(cur, b)); cur = resto.shift(); ordem.push(cur.id); }
+      caminho = [[ini.lat, ini.lng]].concat(ordem.map((id) => { const p = pend.find((x) => x.id === id); return [p.lat, p.lng]; }));
+    }
+  }
+  const pendOrd = ordem ? ordem.map((id) => pend.find((p) => p.id === id)).filter(Boolean) : [];
+  const semMapa = ps.filter((p) => p.lat == null);
+  const lista = feitos.concat(pendOrd, ps.filter((p) => p.feito && p.lat == null), semMapa.filter((p) => !p.feito));
+  lista.forEach((p, i) => { p.num = i + 1; });
+  const prox = pendOrd[0] || semMapa.find((p) => !p.feito) || null;
+  return { casa: casa, casaEnd: casaEnd, paradas: lista, pendOrd: pendOrd, feitos: feitos, prox: prox, caminho: caminho, km: km, min: min, total: ps.length, feitosN: ps.filter((p) => p.feito).length };
+}
+async function calcularRota(chave, ini, pend) {
+  rotaBuscando = chave;
+  const pts = [ini].concat(pend), coords = pts.map((p) => p.lng.toFixed(6) + ',' + p.lat.toFixed(6)).join(';');
+  try {
+    let ordemIdx = null;
+    if (pend.length > 1) { // ordem: sempre a parada mais perto de carro a partir de onde você está
+      const t = await (await fetch('https://router.project-osrm.org/table/v1/driving/' + coords + '?annotations=duration')).json();
+      if (t && t.durations) {
+        ordemIdx = []; let cur = 0; const resto = pend.map((_, i) => i + 1);
+        while (resto.length) { resto.sort((a, b) => (t.durations[cur][a] ?? 1e9) - (t.durations[cur][b] ?? 1e9)); cur = resto.shift(); ordemIdx.push(cur); }
+      }
+    }
+    if (!ordemIdx) ordemIdx = pend.map((_, i) => i + 1);
+    const seq = [0].concat(ordemIdx).map((i) => pts[i]);
+    const rr = await (await fetch('https://router.project-osrm.org/route/v1/driving/' + seq.map((p) => p.lng.toFixed(6) + ',' + p.lat.toFixed(6)).join(';') + '?overview=full&geometries=geojson')).json();
+    const rota = rr && rr.routes && rr.routes[0];
+    if (!rota) throw new Error('sem rota');
+    let caminho = rota.geometry.coordinates.map(([ln, la]) => [Number(la.toFixed(6)), Number(ln.toFixed(6))]);
+    if (caminho.length > 900) { const passo = Math.ceil(caminho.length / 900); caminho = caminho.filter((_, i) => i % passo === 0 || i === caminho.length - 1); }
+    rotaCache = {}; rotaCache[chave] = { ordem: ordemIdx.map((i) => pts[i].id), caminho: caminho, km: rota.distance / 1000, min: rota.duration / 60 };
+    try { localStorage.setItem(LS_ROTA, JSON.stringify(rotaCache)); } catch (e) { /* ignora */ }
+    aoMudarDados();
+  } catch (e) { setTimeout(() => { if (rotaBuscando === chave) rotaBuscando = ''; }, 60000); } // sem internet: fica a ordem em linha reta e tenta de novo depois
+}
+function kmTxt(pl) { return pl.km == null ? '' : '~' + (pl.km < 10 ? pl.km.toFixed(1).replace('.', ',') : Math.round(pl.km)) + ' km · ' + (pl.min < 60 ? Math.max(1, Math.round(pl.min)) + ' min' : Math.floor(pl.min / 60) + 'h' + String(Math.round(pl.min % 60)).padStart(2, '0')); }
+function destinoDe(p) { return p.lat != null ? p.lat.toFixed(6) + ',' + p.lng.toFixed(6) : p.end; }
+function urlIrAte(p) {
+  const d = encodeURIComponent(destinoDe(p));
+  return APPLE ? 'https://maps.apple.com/directions?destination=' + d + '&mode=driving' : 'https://www.google.com/maps/dir/?api=1&destination=' + d + '&travelmode=driving';
+}
+function urlRotaCompleta(pl) {
+  const pts = pl.pendOrd.concat(pl.paradas.filter((p) => !p.feito && p.lat == null && p.end)).map(destinoDe);
+  if (!pts.length) return '';
+  const dest = encodeURIComponent(pts[pts.length - 1]), meio = pts.slice(0, -1);
+  return APPLE
+    ? 'https://maps.apple.com/directions?destination=' + dest + meio.map((w) => '&waypoint=' + encodeURIComponent(w)).join('') + '&mode=driving'
+    : 'https://www.google.com/maps/dir/?api=1&destination=' + dest + (meio.length ? '&waypoints=' + encodeURIComponent(meio.join('|')) : '') + '&travelmode=driving';
+}
+function dadosMapa(pl) {
+  if (!pl.casa) return null;
+  return {
+    casa: { lat: pl.casa.lat, lng: pl.casa.lng },
+    paradas: pl.paradas.filter((p) => p.lat != null).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, tipo: p.tipo, num: p.num, feito: p.feito })),
+    proxId: pl.pendOrd[0] ? pl.pendOrd[0].id : null,
+    rota: pl.caminho, caminho: pl.caminho, paradasCaminho: pl.pendOrd.map((p) => [p.lat, p.lng]),
+  };
+}
+function numPin(p) { return '<span class="pn ' + (p.feito ? 'f' : p.tipo) + '">' + (p.feito ? ic('check', 15) : p.num) + '<\/span>'; }
+function proxHtml(pl) {
+  if (!pl.total) return '';
+  if (!pl.prox) return ic('checkCircleOutline', 22) + '<span class="grow">Rota concluída · ' + pl.feitosN + ' de ' + pl.total + ' paradas<\/span>';
+  const p = pl.prox;
+  return numPin(p) + '<span class="grow"><span class="mapa-prox-sub">Próxima parada · ' + (p.tipo === 'e' ? 'entregar' : 'recolher') + '<\/span><br>' + esc(p.nome) + '<\/span>' + (pl.km != null ? '<b class="mono">' + kmTxt(pl).split(' · ')[0] + '<\/b>' : '');
+}
+function blocoMapaMini(pl) {
+  return '<button class="mapa-mini" data-act="abrirMapa" aria-label="Abrir o mapa da rota de hoje"><span class="mapa-slot" data-mapa="mini">' + (pl.casa ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…<\/span>') + '<\/span>' +
+    '<span class="mapa-mini-info"><span class="grow">' + (pl.prox ? 'Próxima: <b>' + pl.prox.num + ' · ' + esc(pl.prox.nome) + '<\/b>' : 'Rota concluída') + (pl.km != null ? '<span class="muted mono"> · ' + kmTxt(pl) + '<\/span>' : '') + '<\/span>' +
+    '<span class="mapa-abrir">' + ic('mapMarkerOutline', 18) + 'Abrir mapa<\/span><\/span><\/button>';
+}
+function sheetMapa(pl) {
+  const p = mapaSel && pl.paradas.find((x) => x.id === mapaSel);
+  if (!p) {
+    const url = urlRotaCompleta(pl);
+    return '<div class="mapa-sheet"><div class="mapa-sheet-top">' + ic('homeVariantOutline', 22) + '<span class="grow"><b>Saindo de casa<\/b><span class="muted">' + esc(pl.casaEnd) + '<\/span><\/span><\/div>' +
+      '<p class="muted" style="margin:10px 0 12px;font-size:14px">A ordem vai sempre para a parada mais perto de onde você está. Toque numa bandeira para ver a parada.<\/p>' +
+      (url ? '<a class="btn btn-primary btn-block" target="_blank" rel="noopener" href="' + esc(url) + '">' + ic('mapMarkerOutline', 20) + 'Abrir rota completa no ' + MAPAS + '<\/a>' : '') + '<\/div>';
+  }
+  const l = p.l, tipo = p.tipo === 'e' ? 'ent' : 'rec', acao = p.tipo === 'e' ? 'Entregue' : 'Recolhido';
+  return '<div class="mapa-sheet"><div class="mapa-sheet-top">' + numPin(p) + '<span class="grow"><b>' + (p.tipo === 'e' ? 'Entregar · ' : 'Recolher · ') + esc(p.nome) + '<\/b><span class="muted">' + esc(p.end || 'Sem endereço') + '<\/span><\/span>' +
+    '<button class="iconbtn" data-act="mapaSel" data-id="" aria-label="Fechar">' + ic('close', 22) + '<\/button><\/div>' +
+    '<p style="margin:10px 0 12px;font-size:14.5px">' + esc(pecasTxt(pecasDe([l])) || itensResumo(l.itens)) + (p.aprox ? '<br><span class="c-warn" style="font-size:13px">Achei só a rua, não o número. Se a bandeira estiver no lugar errado, toque em "Corrigir local".<\/span>' : '') + '<\/p>' +
+    '<div class="mapa-acoes">' +
+    '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(urlIrAte(p)) + '">' + ic('mapMarkerOutline', 18) + 'Ir até aqui<\/a>' +
+    (l.cliente_telefone ? '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(waLink(l.cliente_telefone, msgRota(l, tipo, false))) + '">' + ic('whatsapp', 18) + 'Avisar<\/a>' : '') +
+    '<\/div><div class="rota-row mapa-acao-rota' + (p.feito ? ' feito' : '') + '">' + botaoRota(l, tipo, p.feito, acao) + '<\/div>' +
+    '<button class="btn btn-ghost" data-act="marcarNoMapa" data-id="' + esc(p.id) + '" style="margin-top:6px">' + ic('crosshairsGps', 18) + 'Corrigir local no mapa<\/button><\/div>';
+}
+function listaMapa(pl) {
+  return '<div class="mapa-lista">' + pl.paradas.map((p) => {
+    const st = p.feito ? 'Feito' : p.sit === 'semEnd' ? 'Sem endereço na locação' : p.sit === 'nao' ? 'Não achei este endereço no mapa' : p.sit === 'buscando' ? 'Procurando no mapa…' : '';
+    const marcar = !p.feito && (p.sit === 'nao' || p.sit === 'semEnd' || p.sit === 'buscando') && p.end;
+    return '<div class="mapa-item' + (p.feito ? ' feito' : '') + '"><button class="mapa-item-main" data-act="' + (p.lat != null ? 'mapaSel' : 'abrirLoc') + '" data-id="' + esc(p.lat != null ? p.id : p.l.id) + '">' + numPin(p) +
+      '<span class="grow"><b>' + (p.tipo === 'e' ? 'Entregar · ' : 'Recolher · ') + esc(p.nome) + '<\/b><span class="muted">' + esc(p.end || '') + '<\/span>' + (st ? '<span class="' + (p.sit && !p.feito ? 'c-warn' : 'muted') + ' mapa-st">' + st + '<\/span>' : '') + '<\/span><\/button>' +
+      (marcar ? '<button class="btn btn-sm btn-outline" data-act="marcarNoMapa" data-id="' + esc(p.id) + '">Marcar no mapa<\/button>' : '') + '<\/div>';
+  }).join('') + '<\/div>';
+}
+function montarMapa() {
+  const el = document.querySelector('[data-mapa]');
+  if (!window.Mapa3D) return;
+  if (!el) { Mapa3D.soltar(); return; }
+  const pl = planoRota(hojeISO()), d = dadosMapa(pl);
+  if (!d) return;
+  const cheio = el.dataset.mapa === 'cheio';
+  Mapa3D.marcar(cheio && !!marcandoId); Mapa3D.camera(cheio ? mapaCam : 'geral'); Mapa3D.selecionar(cheio ? mapaSel : null);
+  Mapa3D.montar(el, d, { modo: cheio ? 'cheio' : 'mini', aoTocar: cheio ? (id) => ACT.mapaSel({ id: id || '' }) : null, aoMarcar: cheio ? marcarAqui : null });
+}
+function marcarAqui(lat, lng) {
+  const id = marcandoId; marcandoId = null;
+  if (id === 'casa') guardarGeo(cfgCasa().endereco, { lat: lat, lng: lng, manual: true });
+  else { const p = planoRota(hojeISO()).paradas.find((x) => x.id === id); if (p && p.end) guardarGeo(p.end, { lat: lat, lng: lng, manual: true }); }
+  rotaBuscando = ''; toast('Local guardado'); render();
 }
 
 /* ================= Animação ao salvar ================= */
@@ -1361,7 +1957,7 @@ VIEWS.instalar = function () {
 };
 
 VIEWS.backup = function (p) {
-  if (!p.fs) p.fs = { inicio: String(cfgNum().inicio) };
+  if (!p.fs) p.fs = { inicio: String(cfgNum().inicio), casa: cfgCasa().endereco };
   const prox = proxNumero(real);
   const conta = authUser
     ? '<section class="section"><h2 class="sec">Conta<\/h2><div class="card">' + ic('cloudCheckOutline', 20) +
@@ -1369,7 +1965,12 @@ VIEWS.backup = function (p) {
       '<p class="' + (nuvemFalha || pendentes() ? 'c-warn' : 'muted') + '" style="margin:0 0 12px;font-weight:600;font-size:14px">' + esc(nuvemFalha || (pendentes() ? pendentes() + ' alteração(ões) guardada(s) neste aparelho, aguardando subir para a nuvem.' : 'Tudo salvo na nuvem.')) + '<\/p>' +
       btn('Sair da conta', 'sair', { cls: 'btn-outline', icon: 'logout' }) + '<\/div><\/section>'
     : '';
-  const h = conta + '<section class="section"><h2 class="sec">Numeração das locações<\/h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '<\/b>.<\/p>' +
+  const gCasa = geoDe(cfgCasa().endereco);
+  const casaH = '<section class="section"><h2 class="sec">Ponto de saída da rota<\/h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">De onde a picape sai no mapa da rota.<\/p>' +
+    '<label class="field" style="margin-top:12px"><span>Endereço<\/span><input class="input" data-f="casa" value="' + esc(p.fs.casa) + '"><\/label>' +
+    '<p class="help" style="margin:0 0 10px">' + (gCasa === 'nao' ? 'Não achei esse endereço no mapa. Marque no mapa.' : gCasa ? (gCasa.manual ? 'Marcado no mapa por você.' : 'Achado no mapa.') : 'Procurando no mapa…') + '<\/p>' +
+    '<div class="stack">' + btn('Salvar endereço', 'salvarCasa', { cls: 'btn-outline btn-block' }) + btn('Marcar no mapa', 'marcarNoMapa', { cls: 'btn-ghost', icon: 'crosshairsGps' }).replace('data-act="marcarNoMapa"', 'data-act="marcarNoMapa" data-id="casa"') + '<\/div><\/div><\/section>';
+  const h = conta + casaH + '<section class="section"><h2 class="sec">Numeração das locações<\/h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '<\/b>.<\/p>' +
     '<label class="field" style="margin-top:12px"><span>Começar a contagem em<\/span><input class="input mono" data-f="inicio" inputmode="numeric" value="' + esc(p.fs.inicio) + '"><\/label>' +
     '<p class="erro" id="f-erro" role="alert"><\/p>' + btn('Renumerar todas as locações', 'renumerar', { cls: 'btn-outline btn-block', icon: 'pound' }) +
     '<p class="help" style="margin:8px 0 0">As locações que já existem são numeradas de novo, em ordem de criação, a partir desse número.<\/p><\/div><\/section>' +
@@ -1404,6 +2005,19 @@ VIEWS.inicio = function () {
   h += agenda(prods, locs, hoje);
   h += fab();
   return { html: h };
+};
+
+VIEWS.mapaRota = function () {
+  const pl = planoRota(hojeISO());
+  const chip = (m, t) => '<button class="chip" data-act="mapaCam" data-m="' + m + '" aria-pressed="' + (mapaCam === m) + '">' + t + '<\/button>';
+  let h = '<div class="chips mapa-chips" role="group" aria-label="Câmera do mapa">' + chip('geral', 'Visão geral') + chip('seguir', 'Seguir picape') + '<\/div>';
+  const alvo = marcandoId && (marcandoId === 'casa' ? 'sua casa' : ((pl.paradas.find((p) => p.id === marcandoId) || {}).nome || ''));
+  h += '<div class="mapa-wrap"><div class="mapa-slot mapa-cheio" data-mapa="cheio">' + (pl.casa ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…<\/span>') + '<\/div>' +
+    (pl.total ? '<div class="mapa-prox" id="mapa-prox">' + proxHtml(pl) + '<\/div>' : '') + '<span class="mapa-attr">© OpenStreetMap<\/span>' +
+    (marcandoId ? '<div class="mapa-marcando">' + ic('crosshairsGps', 20) + '<span class="grow">Toque no mapa onde fica ' + esc(alvo) + '<\/span><button class="btn btn-sm" data-act="cancelarMarcar">Cancelar<\/button><\/div>' : '') + '<\/div>';
+  if (!pl.total) h += '<p class="muted" style="margin:16px 0">Nada para entregar ou recolher hoje.<\/p>';
+  else h += '<div id="mapa-sheet">' + sheetMapa(pl) + '<\/div>' + '<h2 class="sec" style="margin-top:20px">Paradas' + (pl.km != null ? ' <span class="muted mono" style="font-weight:500;font-size:14px">' + kmTxt(pl) + '<\/span>' : '') + '<\/h2>' + listaMapa(pl);
+  return { titulo: 'Rota de hoje', html: h };
 };
 
 VIEWS.locacoes = function () {
@@ -1998,6 +2612,20 @@ const ACT = {
     const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
   },
   formaPag: (d) => { const fs = fsAtual(); fs.forma = fs.forma === d.v ? '' : d.v; document.querySelectorAll('[data-act="formaPag"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.forma))); },
+  abrirMapa: () => { mapaSel = null; marcandoId = null; ir('mapaRota'); },
+  mapaCam: (d) => { mapaCam = d.m; if (window.Mapa3D) Mapa3D.camera(mapaCam); document.querySelectorAll('[data-act="mapaCam"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mapaCam))); },
+  mapaSel: (d) => {
+    mapaSel = d.id && mapaSel !== d.id ? d.id : null; if (window.Mapa3D) Mapa3D.selecionar(mapaSel);
+    const el = document.getElementById('mapa-sheet'); if (el) el.innerHTML = sheetMapa(planoRota(hojeISO()));
+    const m = document.querySelector('.mapa-wrap'); if (mapaSel && m && m.getBoundingClientRect().top < -40) m.scrollIntoView({ behavior: 'smooth' });
+  },
+  marcarNoMapa: (d) => { marcandoId = d.id; mapaSel = null; if (atual().view !== 'mapaRota') ir('mapaRota'); else render(true); },
+  cancelarMarcar: () => { marcandoId = null; render(); },
+  salvarCasa: async () => {
+    const v = String((fsAtual() || {}).casa || '').trim();
+    await put('config', Object.assign({}, S.config.find((x) => x.id === 'casa') || {}, { id: 'casa', endereco: v || CASA_PADRAO }));
+    rotaBuscando = ''; toast('Ponto de saída guardado'); render();
+  },
   conferirRota: (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     checklist(l, d.lista, () => null);
@@ -2006,7 +2634,7 @@ const ACT = {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.entregue_em) { await put('locacoes', Object.assign({}, l, { entregue_em: null })); render(); return toast('Entrega desmarcada'); }
     perguntarPagamento(l, 'entrega', async () => {
-      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { entregue_em: hojeISO() }));
+      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { entregue_em: hojeISO(), feito_ent_em: new Date().toISOString() }));
       render(); toast('Entrega de ' + l.cliente_nome + ' feita');
     });
   },
@@ -2014,7 +2642,7 @@ const ACT = {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.data_devolucao_real) { await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); return toast('Recolhimento desmarcado'); }
     perguntarPagamento(l, 'recolhimento', async () => {
-      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { data_devolucao_real: hojeISO() }));
+      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { data_devolucao_real: hojeISO(), feito_rec_em: new Date().toISOString() }));
       render(); toast('Recolhido: os jogos já contam como livres');
     });
   },

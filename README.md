@@ -74,12 +74,38 @@ Cores da logo da Batalha's (amarelo #FCB800 e preto #17140F), modo claro e
 escuro automáticos. Fontes: Sora (títulos), DM Sans (textos), DM Mono
 (valores), Courier Prime e Poppins (recibo).
 
+## Mapa da rota (3D)
+
+Na tela Início, a "Rota de hoje" mostra um mapinha 3D com a picape amarela
+(com cadeiras na caçamba e fumaça no escapamento) andando pelas ruas até as
+paradas, marcadas com bandeiras numeradas (amarela = entregar, escura =
+recolher, cinza com ✓ = feito). Tocando no mapinha abre o mapa grande:
+
+- **Visão geral** ou **Seguir picape** (câmera atrás da picape).
+- A ordem das paradas é sempre a **mais perto de carro** a partir de onde
+  você está (casa, ou a última parada feita).
+- Tocando numa bandeira: **Ir até aqui** (abre o Mapas), **Avisar** (WhatsApp
+  com a mensagem pronta) e **Conferir / Entregue / Recolhido**.
+- **Abrir rota completa no Mapas** manda todas as paradas que faltam, na
+  ordem, para o Mapas do iPhone (iOS 18.4 ou mais novo; em outros aparelhos,
+  Google Maps).
+- Endereço que o mapa não achou aparece na lista com **Marcar no mapa**: toque
+  no lugar certo e ele fica guardado (vale também o **Corrigir local** de cada
+  parada). O ponto de saída fica em **Ajustes → Ponto de saída da rota**.
+
+Serviços gratuitos usados: mapa do **OpenStreetMap**, busca de endereços
+**Nominatim** (no máximo 1 busca por segundo, e cada endereço é buscado uma
+vez só e fica guardado) e rotas pelas ruas do **OSRM**. Sem internet, o mapa
+mostra a última rota calculada ou liga as paradas em linha reta. O 3D usa
+`vendor/three.min.js`, que só é baixado quando o mapa aparece.
+
 ## Conta na nuvem (Firebase)
 
 Projeto `batalhas-locacoes` no Firebase: Authentication (e-mail/senha) +
 Firestore (região `southamerica-east1`). Cada conta só enxerga os próprios
-dados, guardados em `usuarios/{uid}` (um documento com todas as listas:
-produtos, clientes, locações, pagamentos, despesas, config). As regras do
+dados, guardados em `usuarios/{uid}/{lista}/{id}` (um documento por produto,
+cliente, locação, pagamento, despesa e ajuste). Cada mudança fica numa fila no
+aparelho até a nuvem confirmar, então nada se perde sem internet. As regras do
 Firestore exigem `request.auth.uid == uid`. Para adicionar outra pessoa que
 usa o sistema, crie um novo usuário em **Authentication → Users** no console
 do Firebase (ela vai ver os próprios dados, separados).
@@ -93,6 +119,8 @@ src/template.html     estilos e esqueleto da página
 src/regras.js         regras de cálculo (diárias, jogos, disponibilidade)
 src/regras.test.js    testes das regras: node src/regras.test.js
 src/icons.json        ícones (Material Design Icons)
+src/mapa3d.js         mapa 3D da rota (picape, bandeiras, chão do OpenStreetMap)
+vendor/               Firebase e three.js servidos pelo próprio site (funciona sem internet)
 src/logo/             logo em tamanhos otimizados (e a original)
 src/build.py          junta tudo em index.html: python3 src/build.py
 manifest.webmanifest  nome e ícone do app na tela inicial

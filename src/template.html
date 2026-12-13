@@ -363,6 +363,37 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 .dlg-btns{display:flex;flex-direction:column-reverse;gap:10px}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:12px;font-weight:600;font-size:14.5px;max-width:calc(100% - 40px);box-shadow:0 6px 24px rgba(0,0,0,.2)}
 @media (prefers-reduced-motion:no-preference){.dlg{animation:sobe .18s ease-out}@keyframes sobe{from{transform:translateY(12px);opacity:0}}}
+.mapa-mini{display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);margin:0 0 12px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.mapa-slot{position:relative;display:block;width:100%;height:190px;background:#1A1612}
+.mapa-cheio{height:min(60vh,520px);border-radius:16px;overflow:hidden}
+.mapa3d-cv{display:block;width:100%;height:100%;touch-action:manipulation}
+.mapa-slot.marcando .mapa3d-cv{cursor:crosshair}
+.mapa3d-erro{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;color:#C2BCB1;font-size:14px}
+.mapa-mini-info{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:14px}
+.mapa-mini-info .grow,.mapa-prox .grow,.mapa-sheet .grow,.mapa-item .grow{flex:1;min-width:0}
+.mapa-abrir{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--primaryInk);font-weight:600}
+.mapa-chips{margin-bottom:10px}
+.mapa-wrap{position:relative}
+.mapa-prox{position:absolute;top:10px;left:10px;right:10px;background:rgba(23,20,15,.92);border:1px solid #3A342B;border-radius:14px;padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:14px;color:#F1ECE2;line-height:1.3}
+.mapa-prox .ic{color:#5FD393}.mapa-prox b{color:#FAB602}
+.mapa-prox-sub{font-size:12px;color:#C2BCB1}
+.mapa-attr{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:#C2BCB1;background:rgba(23,20,15,.75);padding:1px 6px;border-radius:6px;pointer-events:none}
+.mapa-marcando{position:absolute;left:10px;right:10px;bottom:28px;background:#FAB602;color:#17140F;border-radius:12px;padding:8px 8px 8px 12px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center}
+.mapa-marcando .btn{min-height:36px;background:#17140F;color:#F1ECE2}
+.pn{flex:none;width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:14px}
+.pn.e{background:#FAB602;color:#17140F}.pn.r{background:#17140F;color:#FAB602;border:2px solid #FAB602}.pn.f{background:var(--neutralSoft);color:var(--soft)}
+.mapa-sheet{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.mapa-sheet-top{display:flex;align-items:center;gap:10px}
+.mapa-sheet-top .grow,.mapa-item .grow{display:flex;flex-direction:column;gap:2px}
+.mapa-sheet .muted,.mapa-item .muted{font-size:13.5px}
+.mapa-acoes{display:flex;gap:8px}.mapa-acoes .btn{flex:1;padding:0 10px}
+.mapa-acao-rota{display:flex;margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:48px}
+.mapa-acao-rota .rota-btn{width:100%;border-left:0;font-size:15px}
+.mapa-lista{display:flex;flex-direction:column;gap:8px}
+.mapa-item{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 10px 4px 4px}
+.mapa-item-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.mapa-item.feito b,.mapa-item.feito .muted{text-decoration:line-through;color:var(--soft)}
+.mapa-st{font-size:12.5px;font-weight:600}
 .loading{padding:60px 20px;text-align:center;color:var(--soft)}
 .login-wrap{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 20px;max-width:360px;margin:0 auto}
 .login-wrap img{width:72px;height:72px;display:block;margin:0 auto 18px}
@@ -395,6 +426,9 @@ try {
   });
   firebase.firestore().enablePersistence({ synchronizeTabs: true }).catch(function () { /* ignora: aba extra ou navegador sem suporte */ });
 } catch (e) { /* sem internet na primeira visita: o app segue só com os dados deste aparelho */ }
+</script>
+<script>
+/*MAPA3D*/
 </script>
 <script>
 /*REGRAS*/

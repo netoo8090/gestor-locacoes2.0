@@ -346,6 +346,7 @@ function render(topo) {
     : '';
   $('#view').innerHTML = v.html;
   if (v.mount) v.mount();
+  montarMapa();
   $('#tabs').innerHTML = '<div class="in">' + TABS.map((t) => '<button data-act="tab" data-tab="' + t[0] + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '><span class="tabico">' + ic(t[2], 24) + '</span><span>' + t[1] + '</span></button>').join('') + '</div>';
   renderBanner();
   if (topo) window.scrollTo(0, 0);
@@ -763,7 +764,7 @@ function rotaHoje(locs, hoje) {
   let h = '<section class="rota" aria-label="Rota de hoje"><div class="rota-head"><h2 class="rota-tit">Rota de hoje</h2><span class="muted">' + SEMANA_EXT[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()] + '</span></div>';
   if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.</p>';
   else {
-    h += cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '</b> de ' + total + ' feitos</div>';
+    h += blocoMapaMini(planoRota(hoje)) + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '</b> de ' + total + ' feitos</div>';
     if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar</div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
     if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher</div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
   }
@@ -774,6 +775,186 @@ function rotaHoje(locs, hoje) {
       (ra.rec.length ? '<div class="ag-gt" style="margin-top:10px">' + ic('trayArrowDown', 18) + 'Recolher</div>' + ra.rec.map((l) => linhaRota(l, 'rec', hoje, false)).join('') : '') + '</details>';
   } else h += '<p class="amanha-vazio muted">Amanhã: nada marcado.</p>';
   return h + '</section>';
+}
+
+/* ================= Mapa da rota: endereços no mapa, ordem das paradas e caminho pelas ruas ================= */
+const CASA_PADRAO = 'Rua Almirante Jaceguai, 50, Isaura Parente, Rio Branco, AC';
+const RB_CAIXA = '-68.35,-9.6,-67.4,-10.35'; // região de Rio Branco, para a busca não achar rua com o mesmo nome em outra cidade
+const LS_ROTA = LS_KEY + '-rota';
+let mapaSel = null, mapaCam = 'geral', marcandoId = null;
+function cfgCasa() { const c = S.config.find((x) => x.id === 'casa') || {}; return { endereco: (c.endereco || '').trim() || CASA_PADRAO }; }
+function chaveGeo(end) { return norm(end).replace(/[.\/#$\[\]~*]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function geoDe(end) { const g = ((S.config.find((x) => x.id === 'geo') || {}).mapa || {})[chaveGeo(end)]; return !g ? null : g.lat != null ? g : 'nao'; }
+function guardarGeo(end, g) {
+  const atualG = S.config.find((x) => x.id === 'geo') || { id: 'geo', mapa: {} };
+  const mapa = Object.assign({}, atualG.mapa); mapa[chaveGeo(end)] = Object.assign({ end: end }, g);
+  put('config', { id: 'geo', mapa: mapa }); aoMudarDados();
+}
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let geoFila = [], geoAtivo = false, geoTentado = {};
+window.addEventListener('online', () => { geoTentado = {}; aoMudarDados(); });
+function pedirGeo(end) { const k = chaveGeo(end); if (!k || geoTentado[k]) return; geoTentado[k] = 1; geoFila.push(end); if (!geoAtivo) rodarGeo(); }
+async function rodarGeo() {
+  geoAtivo = true;
+  while (geoFila.length) { const end = geoFila.shift(); const g = await buscarEndereco(end); if (g) guardarGeo(end, g); await espera(1100); } // o serviço pede no máximo 1 busca por segundo
+  geoAtivo = false;
+}
+/** Acha o endereço no mapa (OpenStreetMap). Devolve {lat,lng}, {nao} se não achou, ou null se não deu para buscar (sem internet). */
+async function buscarEndereco(end) {
+  const url = (q) => 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&bounded=1&viewbox=' + RB_CAIXA + '&q=' + encodeURIComponent(q);
+  const tenta = async (q) => { const r = await fetch(url(q)); if (!r.ok) throw new Error('busca ' + r.status); const j = await r.json(); return j && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null; };
+  const cidade = /rio branco/i.test(end) ? '' : ', Rio Branco, Acre';
+  try {
+    let g = await tenta(end + cidade);
+    if (!g) { // sem o número da casa, ao menos acha a rua
+      const s = end.replace(/\b(n[ºo°.]?\s*)?\d+[a-z]?\b/gi, ' ').replace(/(\s*,\s*)+/g, ', ').replace(/\s+/g, ' ').replace(/^[,\s]+|[,\s]+$/g, '');
+      if (s && s !== end) { await espera(1100); g = await tenta(s + cidade); if (g) g.aprox = true; }
+    }
+    return g || { nao: hojeISO() };
+  } catch (e) { return null; }
+}
+const distM = (a, b) => { const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) * r / 2), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * 6371000; };
+
+/** Paradas de hoje (entregas e recolhimentos) com o lugar no mapa, numeradas na ordem da rota. */
+let rotaCache = (function () { try { return JSON.parse(localStorage.getItem(LS_ROTA) || 'null') || {}; } catch (e) { return {}; } })();
+let rotaBuscando = '';
+function planoRota(hoje) {
+  const r = rotaDe(locacoes(), hoje, hoje), ps = [];
+  r.ent.forEach((l) => ps.push({ l: l, tipo: 'e', feito: !!l.entregue_em, quando: l.feito_ent_em || '' }));
+  r.rec.forEach((l) => ps.push({ l: l, tipo: 'r', feito: !!l.data_devolucao_real, quando: l.feito_rec_em || '' }));
+  ps.forEach((p) => {
+    p.id = p.tipo + ':' + p.l.id; p.end = String(p.l.endereco || '').trim(); p.nome = p.l.cliente_nome;
+    const g = p.end ? geoDe(p.end) : null;
+    if (g && g !== 'nao') { p.lat = g.lat; p.lng = g.lng; p.aprox = !!g.aprox; }
+    p.sit = !p.end ? 'semEnd' : g === 'nao' ? 'nao' : !g ? 'buscando' : '';
+    if (p.sit === 'buscando') pedirGeo(p.end);
+  });
+  const casaEnd = cfgCasa().endereco, gc = geoDe(casaEnd);
+  if (!gc) pedirGeo(casaEnd);
+  const casa = gc && gc !== 'nao' ? { lat: gc.lat, lng: gc.lng, end: casaEnd } : null;
+  const feitos = ps.filter((p) => p.feito && p.lat != null).sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+  const pend = ps.filter((p) => !p.feito && p.lat != null);
+  const ini = feitos.length ? feitos[feitos.length - 1] : casa;
+  let ordem = null, caminho = null, km = null, min = null;
+  if (ini && pend.length) {
+    const chave = JSON.stringify([[ini.lat, ini.lng], pend.map((p) => [p.id, p.lat, p.lng])]);
+    const c = rotaCache[chave];
+    if (c) { ordem = c.ordem; caminho = c.caminho; km = c.km; min = c.min; }
+    else if (rotaBuscando !== chave) calcularRota(chave, ini, pend);
+    if (!ordem) { // enquanto o caminho pelas ruas não chega: mais perto em linha reta
+      ordem = []; let cur = ini; const resto = pend.slice();
+      while (resto.length) { resto.sort((a, b) => distM(cur, a) - distM(cur, b)); cur = resto.shift(); ordem.push(cur.id); }
+      caminho = [[ini.lat, ini.lng]].concat(ordem.map((id) => { const p = pend.find((x) => x.id === id); return [p.lat, p.lng]; }));
+    }
+  }
+  const pendOrd = ordem ? ordem.map((id) => pend.find((p) => p.id === id)).filter(Boolean) : [];
+  const semMapa = ps.filter((p) => p.lat == null);
+  const lista = feitos.concat(pendOrd, ps.filter((p) => p.feito && p.lat == null), semMapa.filter((p) => !p.feito));
+  lista.forEach((p, i) => { p.num = i + 1; });
+  const prox = pendOrd[0] || semMapa.find((p) => !p.feito) || null;
+  return { casa: casa, casaEnd: casaEnd, paradas: lista, pendOrd: pendOrd, feitos: feitos, prox: prox, caminho: caminho, km: km, min: min, total: ps.length, feitosN: ps.filter((p) => p.feito).length };
+}
+async function calcularRota(chave, ini, pend) {
+  rotaBuscando = chave;
+  const pts = [ini].concat(pend), coords = pts.map((p) => p.lng.toFixed(6) + ',' + p.lat.toFixed(6)).join(';');
+  try {
+    let ordemIdx = null;
+    if (pend.length > 1) { // ordem: sempre a parada mais perto de carro a partir de onde você está
+      const t = await (await fetch('https://router.project-osrm.org/table/v1/driving/' + coords + '?annotations=duration')).json();
+      if (t && t.durations) {
+        ordemIdx = []; let cur = 0; const resto = pend.map((_, i) => i + 1);
+        while (resto.length) { resto.sort((a, b) => (t.durations[cur][a] ?? 1e9) - (t.durations[cur][b] ?? 1e9)); cur = resto.shift(); ordemIdx.push(cur); }
+      }
+    }
+    if (!ordemIdx) ordemIdx = pend.map((_, i) => i + 1);
+    const seq = [0].concat(ordemIdx).map((i) => pts[i]);
+    const rr = await (await fetch('https://router.project-osrm.org/route/v1/driving/' + seq.map((p) => p.lng.toFixed(6) + ',' + p.lat.toFixed(6)).join(';') + '?overview=full&geometries=geojson')).json();
+    const rota = rr && rr.routes && rr.routes[0];
+    if (!rota) throw new Error('sem rota');
+    let caminho = rota.geometry.coordinates.map(([ln, la]) => [Number(la.toFixed(6)), Number(ln.toFixed(6))]);
+    if (caminho.length > 900) { const passo = Math.ceil(caminho.length / 900); caminho = caminho.filter((_, i) => i % passo === 0 || i === caminho.length - 1); }
+    rotaCache = {}; rotaCache[chave] = { ordem: ordemIdx.map((i) => pts[i].id), caminho: caminho, km: rota.distance / 1000, min: rota.duration / 60 };
+    try { localStorage.setItem(LS_ROTA, JSON.stringify(rotaCache)); } catch (e) { /* ignora */ }
+    aoMudarDados();
+  } catch (e) { setTimeout(() => { if (rotaBuscando === chave) rotaBuscando = ''; }, 60000); } // sem internet: fica a ordem em linha reta e tenta de novo depois
+}
+function kmTxt(pl) { return pl.km == null ? '' : '~' + (pl.km < 10 ? pl.km.toFixed(1).replace('.', ',') : Math.round(pl.km)) + ' km · ' + (pl.min < 60 ? Math.max(1, Math.round(pl.min)) + ' min' : Math.floor(pl.min / 60) + 'h' + String(Math.round(pl.min % 60)).padStart(2, '0')); }
+function destinoDe(p) { return p.lat != null ? p.lat.toFixed(6) + ',' + p.lng.toFixed(6) : p.end; }
+function urlIrAte(p) {
+  const d = encodeURIComponent(destinoDe(p));
+  return APPLE ? 'https://maps.apple.com/directions?destination=' + d + '&mode=driving' : 'https://www.google.com/maps/dir/?api=1&destination=' + d + '&travelmode=driving';
+}
+function urlRotaCompleta(pl) {
+  const pts = pl.pendOrd.concat(pl.paradas.filter((p) => !p.feito && p.lat == null && p.end)).map(destinoDe);
+  if (!pts.length) return '';
+  const dest = encodeURIComponent(pts[pts.length - 1]), meio = pts.slice(0, -1);
+  return APPLE
+    ? 'https://maps.apple.com/directions?destination=' + dest + meio.map((w) => '&waypoint=' + encodeURIComponent(w)).join('') + '&mode=driving'
+    : 'https://www.google.com/maps/dir/?api=1&destination=' + dest + (meio.length ? '&waypoints=' + encodeURIComponent(meio.join('|')) : '') + '&travelmode=driving';
+}
+function dadosMapa(pl) {
+  if (!pl.casa) return null;
+  return {
+    casa: { lat: pl.casa.lat, lng: pl.casa.lng },
+    paradas: pl.paradas.filter((p) => p.lat != null).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, tipo: p.tipo, num: p.num, feito: p.feito })),
+    proxId: pl.pendOrd[0] ? pl.pendOrd[0].id : null,
+    rota: pl.caminho, caminho: pl.caminho, paradasCaminho: pl.pendOrd.map((p) => [p.lat, p.lng]),
+  };
+}
+function numPin(p) { return '<span class="pn ' + (p.feito ? 'f' : p.tipo) + '">' + (p.feito ? ic('check', 15) : p.num) + '</span>'; }
+function proxHtml(pl) {
+  if (!pl.total) return '';
+  if (!pl.prox) return ic('checkCircleOutline', 22) + '<span class="grow">Rota concluída · ' + pl.feitosN + ' de ' + pl.total + ' paradas</span>';
+  const p = pl.prox;
+  return numPin(p) + '<span class="grow"><span class="mapa-prox-sub">Próxima parada · ' + (p.tipo === 'e' ? 'entregar' : 'recolher') + '</span><br>' + esc(p.nome) + '</span>' + (pl.km != null ? '<b class="mono">' + kmTxt(pl).split(' · ')[0] + '</b>' : '');
+}
+function blocoMapaMini(pl) {
+  return '<button class="mapa-mini" data-act="abrirMapa" aria-label="Abrir o mapa da rota de hoje"><span class="mapa-slot" data-mapa="mini">' + (pl.casa ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…</span>') + '</span>' +
+    '<span class="mapa-mini-info"><span class="grow">' + (pl.prox ? 'Próxima: <b>' + pl.prox.num + ' · ' + esc(pl.prox.nome) + '</b>' : 'Rota concluída') + (pl.km != null ? '<span class="muted mono"> · ' + kmTxt(pl) + '</span>' : '') + '</span>' +
+    '<span class="mapa-abrir">' + ic('mapMarkerOutline', 18) + 'Abrir mapa</span></span></button>';
+}
+function sheetMapa(pl) {
+  const p = mapaSel && pl.paradas.find((x) => x.id === mapaSel);
+  if (!p) {
+    const url = urlRotaCompleta(pl);
+    return '<div class="mapa-sheet"><div class="mapa-sheet-top">' + ic('homeVariantOutline', 22) + '<span class="grow"><b>Saindo de casa</b><span class="muted">' + esc(pl.casaEnd) + '</span></span></div>' +
+      '<p class="muted" style="margin:10px 0 12px;font-size:14px">A ordem vai sempre para a parada mais perto de onde você está. Toque numa bandeira para ver a parada.</p>' +
+      (url ? '<a class="btn btn-primary btn-block" target="_blank" rel="noopener" href="' + esc(url) + '">' + ic('mapMarkerOutline', 20) + 'Abrir rota completa no ' + MAPAS + '</a>' : '') + '</div>';
+  }
+  const l = p.l, tipo = p.tipo === 'e' ? 'ent' : 'rec', acao = p.tipo === 'e' ? 'Entregue' : 'Recolhido';
+  return '<div class="mapa-sheet"><div class="mapa-sheet-top">' + numPin(p) + '<span class="grow"><b>' + (p.tipo === 'e' ? 'Entregar · ' : 'Recolher · ') + esc(p.nome) + '</b><span class="muted">' + esc(p.end || 'Sem endereço') + '</span></span>' +
+    '<button class="iconbtn" data-act="mapaSel" data-id="" aria-label="Fechar">' + ic('close', 22) + '</button></div>' +
+    '<p style="margin:10px 0 12px;font-size:14.5px">' + esc(pecasTxt(pecasDe([l])) || itensResumo(l.itens)) + (p.aprox ? '<br><span class="c-warn" style="font-size:13px">Achei só a rua, não o número. Se a bandeira estiver no lugar errado, toque em "Corrigir local".</span>' : '') + '</p>' +
+    '<div class="mapa-acoes">' +
+    '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(urlIrAte(p)) + '">' + ic('mapMarkerOutline', 18) + 'Ir até aqui</a>' +
+    (l.cliente_telefone ? '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(waLink(l.cliente_telefone, msgRota(l, tipo, false))) + '">' + ic('whatsapp', 18) + 'Avisar</a>' : '') +
+    '</div><div class="rota-row mapa-acao-rota' + (p.feito ? ' feito' : '') + '">' + botaoRota(l, tipo, p.feito, acao) + '</div>' +
+    '<button class="btn btn-ghost" data-act="marcarNoMapa" data-id="' + esc(p.id) + '" style="margin-top:6px">' + ic('crosshairsGps', 18) + 'Corrigir local no mapa</button></div>';
+}
+function listaMapa(pl) {
+  return '<div class="mapa-lista">' + pl.paradas.map((p) => {
+    const st = p.feito ? 'Feito' : p.sit === 'semEnd' ? 'Sem endereço na locação' : p.sit === 'nao' ? 'Não achei este endereço no mapa' : p.sit === 'buscando' ? 'Procurando no mapa…' : '';
+    const marcar = !p.feito && (p.sit === 'nao' || p.sit === 'semEnd' || p.sit === 'buscando') && p.end;
+    return '<div class="mapa-item' + (p.feito ? ' feito' : '') + '"><button class="mapa-item-main" data-act="' + (p.lat != null ? 'mapaSel' : 'abrirLoc') + '" data-id="' + esc(p.lat != null ? p.id : p.l.id) + '">' + numPin(p) +
+      '<span class="grow"><b>' + (p.tipo === 'e' ? 'Entregar · ' : 'Recolher · ') + esc(p.nome) + '</b><span class="muted">' + esc(p.end || '') + '</span>' + (st ? '<span class="' + (p.sit && !p.feito ? 'c-warn' : 'muted') + ' mapa-st">' + st + '</span>' : '') + '</span></button>' +
+      (marcar ? '<button class="btn btn-sm btn-outline" data-act="marcarNoMapa" data-id="' + esc(p.id) + '">Marcar no mapa</button>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+function montarMapa() {
+  const el = document.querySelector('[data-mapa]');
+  if (!window.Mapa3D) return;
+  if (!el) { Mapa3D.soltar(); return; }
+  const pl = planoRota(hojeISO()), d = dadosMapa(pl);
+  if (!d) return;
+  const cheio = el.dataset.mapa === 'cheio';
+  Mapa3D.marcar(cheio && !!marcandoId); Mapa3D.camera(cheio ? mapaCam : 'geral'); Mapa3D.selecionar(cheio ? mapaSel : null);
+  Mapa3D.montar(el, d, { modo: cheio ? 'cheio' : 'mini', aoTocar: cheio ? (id) => ACT.mapaSel({ id: id || '' }) : null, aoMarcar: cheio ? marcarAqui : null });
+}
+function marcarAqui(lat, lng) {
+  const id = marcandoId; marcandoId = null;
+  if (id === 'casa') guardarGeo(cfgCasa().endereco, { lat: lat, lng: lng, manual: true });
+  else { const p = planoRota(hojeISO()).paradas.find((x) => x.id === id); if (p && p.end) guardarGeo(p.end, { lat: lat, lng: lng, manual: true }); }
+  rotaBuscando = ''; toast('Local guardado'); render();
 }
 
 /* ================= Animação ao salvar ================= */
@@ -813,7 +994,7 @@ VIEWS.instalar = function () {
 };
 
 VIEWS.backup = function (p) {
-  if (!p.fs) p.fs = { inicio: String(cfgNum().inicio) };
+  if (!p.fs) p.fs = { inicio: String(cfgNum().inicio), casa: cfgCasa().endereco };
   const prox = proxNumero(real);
   const conta = authUser
     ? '<section class="section"><h2 class="sec">Conta</h2><div class="card">' + ic('cloudCheckOutline', 20) +
@@ -821,7 +1002,12 @@ VIEWS.backup = function (p) {
       '<p class="' + (nuvemFalha || pendentes() ? 'c-warn' : 'muted') + '" style="margin:0 0 12px;font-weight:600;font-size:14px">' + esc(nuvemFalha || (pendentes() ? pendentes() + ' alteração(ões) guardada(s) neste aparelho, aguardando subir para a nuvem.' : 'Tudo salvo na nuvem.')) + '</p>' +
       btn('Sair da conta', 'sair', { cls: 'btn-outline', icon: 'logout' }) + '</div></section>'
     : '';
-  const h = conta + '<section class="section"><h2 class="sec">Numeração das locações</h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '</b>.</p>' +
+  const gCasa = geoDe(cfgCasa().endereco);
+  const casaH = '<section class="section"><h2 class="sec">Ponto de saída da rota</h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">De onde a picape sai no mapa da rota.</p>' +
+    '<label class="field" style="margin-top:12px"><span>Endereço</span><input class="input" data-f="casa" value="' + esc(p.fs.casa) + '"></label>' +
+    '<p class="help" style="margin:0 0 10px">' + (gCasa === 'nao' ? 'Não achei esse endereço no mapa. Marque no mapa.' : gCasa ? (gCasa.manual ? 'Marcado no mapa por você.' : 'Achado no mapa.') : 'Procurando no mapa…') + '</p>' +
+    '<div class="stack">' + btn('Salvar endereço', 'salvarCasa', { cls: 'btn-outline btn-block' }) + btn('Marcar no mapa', 'marcarNoMapa', { cls: 'btn-ghost', icon: 'crosshairsGps' }).replace('data-act="marcarNoMapa"', 'data-act="marcarNoMapa" data-id="casa"') + '</div></div></section>';
+  const h = conta + casaH + '<section class="section"><h2 class="sec">Numeração das locações</h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '</b>.</p>' +
     '<label class="field" style="margin-top:12px"><span>Começar a contagem em</span><input class="input mono" data-f="inicio" inputmode="numeric" value="' + esc(p.fs.inicio) + '"></label>' +
     '<p class="erro" id="f-erro" role="alert"></p>' + btn('Renumerar todas as locações', 'renumerar', { cls: 'btn-outline btn-block', icon: 'pound' }) +
     '<p class="help" style="margin:8px 0 0">As locações que já existem são numeradas de novo, em ordem de criação, a partir desse número.</p></div></section>' +
@@ -856,6 +1042,19 @@ VIEWS.inicio = function () {
   h += agenda(prods, locs, hoje);
   h += fab();
   return { html: h };
+};
+
+VIEWS.mapaRota = function () {
+  const pl = planoRota(hojeISO());
+  const chip = (m, t) => '<button class="chip" data-act="mapaCam" data-m="' + m + '" aria-pressed="' + (mapaCam === m) + '">' + t + '</button>';
+  let h = '<div class="chips mapa-chips" role="group" aria-label="Câmera do mapa">' + chip('geral', 'Visão geral') + chip('seguir', 'Seguir picape') + '</div>';
+  const alvo = marcandoId && (marcandoId === 'casa' ? 'sua casa' : ((pl.paradas.find((p) => p.id === marcandoId) || {}).nome || ''));
+  h += '<div class="mapa-wrap"><div class="mapa-slot mapa-cheio" data-mapa="cheio">' + (pl.casa ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…</span>') + '</div>' +
+    (pl.total ? '<div class="mapa-prox" id="mapa-prox">' + proxHtml(pl) + '</div>' : '') + '<span class="mapa-attr">© OpenStreetMap</span>' +
+    (marcandoId ? '<div class="mapa-marcando">' + ic('crosshairsGps', 20) + '<span class="grow">Toque no mapa onde fica ' + esc(alvo) + '</span><button class="btn btn-sm" data-act="cancelarMarcar">Cancelar</button></div>' : '') + '</div>';
+  if (!pl.total) h += '<p class="muted" style="margin:16px 0">Nada para entregar ou recolher hoje.</p>';
+  else h += '<div id="mapa-sheet">' + sheetMapa(pl) + '</div>' + '<h2 class="sec" style="margin-top:20px">Paradas' + (pl.km != null ? ' <span class="muted mono" style="font-weight:500;font-size:14px">' + kmTxt(pl) + '</span>' : '') + '</h2>' + listaMapa(pl);
+  return { titulo: 'Rota de hoje', html: h };
 };
 
 VIEWS.locacoes = function () {
@@ -1450,6 +1649,20 @@ const ACT = {
     const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
   },
   formaPag: (d) => { const fs = fsAtual(); fs.forma = fs.forma === d.v ? '' : d.v; document.querySelectorAll('[data-act="formaPag"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.forma))); },
+  abrirMapa: () => { mapaSel = null; marcandoId = null; ir('mapaRota'); },
+  mapaCam: (d) => { mapaCam = d.m; if (window.Mapa3D) Mapa3D.camera(mapaCam); document.querySelectorAll('[data-act="mapaCam"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mapaCam))); },
+  mapaSel: (d) => {
+    mapaSel = d.id && mapaSel !== d.id ? d.id : null; if (window.Mapa3D) Mapa3D.selecionar(mapaSel);
+    const el = document.getElementById('mapa-sheet'); if (el) el.innerHTML = sheetMapa(planoRota(hojeISO()));
+    const m = document.querySelector('.mapa-wrap'); if (mapaSel && m && m.getBoundingClientRect().top < -40) m.scrollIntoView({ behavior: 'smooth' });
+  },
+  marcarNoMapa: (d) => { marcandoId = d.id; mapaSel = null; if (atual().view !== 'mapaRota') ir('mapaRota'); else render(true); },
+  cancelarMarcar: () => { marcandoId = null; render(); },
+  salvarCasa: async () => {
+    const v = String((fsAtual() || {}).casa || '').trim();
+    await put('config', Object.assign({}, S.config.find((x) => x.id === 'casa') || {}, { id: 'casa', endereco: v || CASA_PADRAO }));
+    rotaBuscando = ''; toast('Ponto de saída guardado'); render();
+  },
   conferirRota: (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     checklist(l, d.lista, () => null);
@@ -1458,7 +1671,7 @@ const ACT = {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.entregue_em) { await put('locacoes', Object.assign({}, l, { entregue_em: null })); render(); return toast('Entrega desmarcada'); }
     perguntarPagamento(l, 'entrega', async () => {
-      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { entregue_em: hojeISO() }));
+      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { entregue_em: hojeISO(), feito_ent_em: new Date().toISOString() }));
       render(); toast('Entrega de ' + l.cliente_nome + ' feita');
     });
   },
@@ -1466,7 +1679,7 @@ const ACT = {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.data_devolucao_real) { await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); return toast('Recolhimento desmarcado'); }
     perguntarPagamento(l, 'recolhimento', async () => {
-      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { data_devolucao_real: hojeISO() }));
+      await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { data_devolucao_real: hojeISO(), feito_rec_em: new Date().toISOString() }));
       render(); toast('Recolhido: os jogos já contam como livres');
     });
   },

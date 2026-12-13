@@ -7,7 +7,7 @@ reg_body = reg[:m.start()]
 regras = "const R = (function () {\n" + reg_body + "\nreturn { " + ", ".join(names) + " };\n})();"
 icons = open(os.path.join(D, 'icons.json')).read()
 app = open(os.path.join(D, 'app.js')).read().replace('/*ICONS*/{}', icons)
-t = open(os.path.join(D, 'template.html')).read().replace('/*REGRAS*/', regras.replace('</', '<\\/')).replace('/*APP*/', app.replace('</', '<\\/'))
+t = open(os.path.join(D, 'template.html')).read().replace('/*REGRAS*/', regras.replace('</', '<\\/')).replace('/*APP*/', app.replace('</', '<\\/')).replace('/*MAPA3D*/', open(os.path.join(D, 'mapa3d.js')).read().replace('</', '<\\/'))
 # R must be visible to the app IIFE: regras script defines global const R
 import base64
 def uri(n): return 'data:image/png;base64,' + base64.b64encode(open(os.path.join(D, 'logo', n), 'rb').read()).decode()
