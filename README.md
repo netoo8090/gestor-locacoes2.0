@@ -93,6 +93,12 @@ recolher, cinza com ✓ = feito). Tocando no mapinha abre o mapa grande:
   no lugar certo e ele fica guardado (vale também o **Corrigir local** de cada
   parada). O ponto de saída fica em **Ajustes → Ponto de saída da rota**.
 
+O chão do mapa é desenhado no estilo do app a partir do traçado real das ruas,
+praças e rios (OpenStreetMap, via **Overpass**), com prédios em 3D onde o
+OpenStreetMap tem e casinhas e árvores nas quadras vazias. O traçado fica
+guardado no aparelho. Se não der para buscá-lo, o mapa usa a imagem pronta do
+OpenStreetMap, escurecida.
+
 Serviços gratuitos usados: mapa do **OpenStreetMap**, busca de endereços
 **Nominatim** (no máximo 1 busca por segundo) com reforço dos **Correios**
 (ViaCEP acha a rua pelo nome e a AwesomeAPI dá o ponto do CEP) quando a rua

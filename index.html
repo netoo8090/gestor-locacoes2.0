@@ -587,30 +587,171 @@ try {
   const wx = (lng) => (mx(lng) - mundo.xc) * mundo.k;
   const wz = (lat) => (my(lat) - mundo.yc) * mundo.k;
 
-  /* ---------- Chão: azulejos do OpenStreetMap, escurecidos no tom do app ---------- */
+  /* ---------- Chão no estilo do app: ruas, praças e rios de verdade (OpenStreetMap), desenhados do nosso jeito ---------- */
+  let deco = null, semente = 7;
+  const rnd = () => { semente = (semente * 16807) % 2147483647; return semente / 2147483647; };
+  const COR = { fundo: '#24201A', verde: '#24331F', agua: '#1E2B34', borda: '#1C1915', rua: '#3D362C', rua2: '#332D25', faixa: 'rgba(241,236,226,.35)' };
+  const LS_RUAS = 'gestor-locacoes-v2-ruas';
+  const cacheRuas = {};
+  function caixaLatLng(m) { return { s: latDe(m.y1), n: latDe(m.y0), w: lngDe(m.x0), e: lngDe(m.x1) }; }
+  function chaveCaixa(b) { return [b.s, b.w, b.n, b.e].map((v) => v.toFixed(3)).join(','); }
+  /** Busca no OpenStreetMap (Overpass) o traçado das ruas, praças, rios e prédios da área do mapa. Guarda para não buscar de novo. */
+  function buscarRuas(b) {
+    const k = chaveCaixa(b);
+    if (cacheRuas[k]) return Promise.resolve(cacheRuas[k]);
+    try { const g = JSON.parse(localStorage.getItem(LS_RUAS) || 'null'); if (g && g.k === k) { cacheRuas[k] = g.d; return Promise.resolve(g.d); } } catch (e) { /* ignora */ }
+    const bb = '(' + [b.s, b.w, b.n, b.e].map((v) => v.toFixed(5)).join(',') + ')';
+    const q1 = '[out:json][timeout:40];(way["highway"]["highway"!~"footway|path|steps|cycleway|pedestrian|track|bridleway|corridor|proposed|construction|platform|elevator"]' + bb +
+      ';way["leisure"~"park|pitch|garden|playground|stadium"]' + bb + ';way["landuse"~"grass|forest|meadow|recreation_ground|village_green|cemetery"]' + bb +
+      ';way["natural"~"wood|scrub|grassland|water|wetland"]' + bb + ';way["waterway"~"river|stream|canal"]' + bb + ';);out geom;';
+    const q2 = '[out:json][timeout:40];way["building"]' + bb + ';out geom 2500;';
+    const pedir = (q) => fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }).then((r) => { if (!r.ok) throw new Error('overpass ' + r.status); return r.json(); });
+    const enxugar = (els) => (els || []).filter((e) => e.geometry && e.geometry.length > 1).map((e) => ({ t: e.tags || {}, g: e.geometry.map((p) => [Math.round(p.lat * 1e6) / 1e6, Math.round(p.lon * 1e6) / 1e6]) }));
+    return pedir(q1).then((a) => pedir(q2).then((b2) => enxugar(b2.elements), () => []).then((pred) => {
+      const d = { vias: enxugar(a.elements), predios: pred };
+      cacheRuas[k] = d; try { localStorage.setItem(LS_RUAS, JSON.stringify({ k: k, d: d })); } catch (e) { /* grande demais: fica só na memória */ }
+      return d;
+    }));
+  }
+  const LARG_RUA = { motorway: 26, trunk: 24, primary: 22, secondary: 19, tertiary: 16, unclassified: 12, residential: 12, living_street: 10, road: 10, service: 7 };
+  function classeVia(t) {
+    if (t.highway) return LARG_RUA[t.highway.replace('_link', '')] ? 'rua' : 'rua';
+    if (t.waterway) return 'rio';
+    if (t.natural === 'water' || t.natural === 'wetland') return 'agua';
+    return 'verde';
+  }
   function criarChao() {
     if (chao) { S.remove(chao); chao.geometry.dispose(); if (chao.material.map) chao.material.map.dispose(); chao.material.dispose(); }
-    const c = document.createElement('canvas'), m = mundo;
-    let z = 17; while (z > 10 && ((m.x1 - m.x0) * 256 * Math.pow(2, z) > 2048 || (m.y1 - m.y0) * 256 * Math.pow(2, z) > 2048)) z--;
-    const n = 256 * Math.pow(2, z);
+    if (deco) { S.remove(deco); deco.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); deco = null; }
+    const m = mundo, c = document.createElement('canvas');
+    const maxPx = Math.min(3072, R.capabilities.maxTextureSize || 2048), n = maxPx / Math.max(m.x1 - m.x0, m.y1 - m.y0);
     c.width = Math.max(64, Math.round((m.x1 - m.x0) * n)); c.height = Math.max(64, Math.round((m.y1 - m.y0) * n));
-    const g = c.getContext('2d'); g.fillStyle = '#24201A'; g.fillRect(0, 0, c.width, c.height);
+    const g = c.getContext('2d'); g.fillStyle = COR.fundo; g.fillRect(0, 0, c.width, c.height);
     const tex = new T.CanvasTexture(c); tex.encoding = T.sRGBEncoding; tex.anisotropy = R.capabilities.getMaxAnisotropy();
     chao = new T.Mesh(new T.PlaneGeometry(m.W, m.H), new T.MeshStandardMaterial({ map: tex, roughness: 1 })); chao.rotation.x = -Math.PI / 2; chao.receiveShadow = true; S.add(chao);
     const px = (la, ln) => [(mx(ln) - m.x0) * n, (my(la) - m.y0) * n];
+    const latC = latDe((m.y0 + m.y1) / 2), mpu = 40075016.686 * Math.cos(latC * Math.PI / 180), pxM = n / mpu; // pixels por metro
     const desenharRota = () => {
       if (!dados.rota || dados.rota.length < 2) return;
-      g.save(); g.strokeStyle = 'rgba(250,182,2,.55)'; g.lineWidth = Math.max(3, c.width / 260); g.lineCap = 'round'; g.lineJoin = 'round';
+      g.save(); g.strokeStyle = 'rgba(250,182,2,.55)'; g.lineWidth = Math.max(3, 9 * pxM); g.lineCap = 'round'; g.lineJoin = 'round';
       g.setLineDash([g.lineWidth * 2, g.lineWidth * 2]); g.beginPath(); dados.rota.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.restore();
     };
     desenharRota(); tex.needsUpdate = true;
-    const chave = chaveChao, tx0 = Math.floor(m.x0 * Math.pow(2, z)), tx1 = Math.floor(m.x1 * Math.pow(2, z)), ty0 = Math.floor(m.y0 * Math.pow(2, z)), ty1 = Math.floor(m.y1 * Math.pow(2, z));
+    const chave = chaveChao;
+    buscarRuas(caixaLatLng(m)).then((d) => {
+      if (chave !== chaveChao) return;
+      desenharVias(g, d, px, pxM); desenharRota(); tex.needsUpdate = true;
+      montarDeco(d, px, n, pxM);
+    }).catch(() => { if (chave === chaveChao) chaoPorAzulejos(g, tex, n, desenharRota, chave); });
+  }
+  /** Ruas mais largas que na vida real, para aparecerem bem no 3D (como na demonstração). */
+  function largRua(h, pxM, W) {
+    const t = h.replace('_link', ''), maior = /^(motorway|trunk|primary|secondary|tertiary)$/.test(t), real = (LARG_RUA[t] || 9) * pxM * 1.8;
+    return Math.max(real, W / (maior ? 135 : t === 'service' || t === 'living_street' ? 330 : 230));
+  }
+  function caminhoDe(g, pts, px, fechar) { g.beginPath(); pts.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); if (fechar) g.closePath(); }
+  function desenharVias(g, d, px, pxM) {
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    d.vias.forEach((v) => { const k = classeVia(v.t); if (k === 'verde' || k === 'agua') { g.fillStyle = k === 'verde' ? COR.verde : COR.agua; caminhoDe(g, v.g, px, true); g.fill(); } });
+    d.vias.forEach((v) => { if (classeVia(v.t) === 'rio') { g.strokeStyle = COR.agua; g.lineWidth = Math.max(3, (v.t.waterway === 'river' ? 40 : 10) * pxM); caminhoDe(g, v.g, px); g.stroke(); } });
+    const ruas = d.vias.filter((v) => v.t.highway).map((v) => ({ v: v, w: largRua(v.t.highway, pxM, g.canvas.width), maior: /^(motorway|trunk|primary|secondary|tertiary)/.test(v.t.highway) }));
+    ruas.sort((a, b) => a.w - b.w);
+    ruas.forEach((r) => { g.strokeStyle = COR.borda; g.lineWidth = r.w * 1.18 + 1.5; caminhoDe(g, r.v.g, px); g.stroke(); });
+    ruas.forEach((r) => { g.strokeStyle = r.maior ? COR.rua : COR.rua2; g.lineWidth = Math.max(1.6, r.w); caminhoDe(g, r.v.g, px); g.stroke(); });
+    g.save(); g.strokeStyle = COR.faixa; ruas.filter((r) => r.maior).forEach((r) => { g.lineWidth = Math.max(0.8, r.w * 0.07); g.setLineDash([r.w * 0.45, r.w * 0.45]); caminhoDe(g, r.v.g, px); g.stroke(); }); g.restore();
+  }
+  /** Prédios de verdade onde o OpenStreetMap tem; onde não tem, casinhas e árvores nas quadras vazias, como na demonstração. */
+  function montarDeco(d, px, n, pxM) {
+    deco = new T.Group(); S.add(deco); semente = 7;
+    const m = mundo, MW = 512, esc = MW / ((m.x1 - m.x0) * n), mk = document.createElement('canvas'); mk.width = MW; mk.height = Math.max(8, Math.round((m.y1 - m.y0) * n * esc));
+    const g = mk.getContext('2d'), pxk = (la, ln) => { const [x, y] = px(la, ln); return [x * esc, y * esc]; };
+    g.fillStyle = '#000'; g.fillRect(0, 0, mk.width, mk.height); g.lineCap = 'round'; g.lineJoin = 'round';
+    d.vias.forEach((v) => { const k = classeVia(v.t); if (k === 'verde') { g.fillStyle = '#0F0'; caminhoDe(g, v.g, pxk, true); g.fill(); } else if (k === 'agua') { g.fillStyle = '#00F'; caminhoDe(g, v.g, pxk, true); g.fill(); } });
+    const Wt = (m.x1 - m.x0) * n;
+    d.vias.forEach((v) => { if (v.t.highway || v.t.waterway) { g.strokeStyle = v.t.waterway ? '#00F' : '#F00'; g.lineWidth = Math.max(2, (v.t.highway ? largRua(v.t.highway, pxM, Wt) * 1.5 : 40 * pxM) * esc); caminhoDe(g, v.g, pxk); g.stroke(); } });
+    // direção mais comum das ruas: as casinhas ficam alinhadas com ela
+    const hist = new Array(18).fill(0);
+    d.vias.forEach((v) => { if (!v.t.highway) return; for (let i = 1; i < v.g.length; i++) { const a = v.g[i - 1], b = v.g[i], dx = wx(b[1]) - wx(a[1]), dz = wz(b[0]) - wz(a[0]), l = Math.hypot(dx, dz); if (!l) continue; let ang = Math.atan2(dz, dx) % (Math.PI / 2); if (ang < 0) ang += Math.PI / 2; hist[Math.min(17, Math.floor(ang / (Math.PI / 2) * 18))] += l; } });
+    const giro = -(hist.indexOf(Math.max(...hist)) + 0.5) / 18 * (Math.PI / 2);
+    if (dados.rota) { g.strokeStyle = '#F00'; g.lineWidth = 3; caminhoDe(g, dados.rota, pxk); g.stroke(); }
+    // prédios de verdade: tudo numa peça só, para ficar leve
+    const pos = [], cor = [], paleta = ['#3A342B', '#433C31', '#2F2A23', '#4A4236'].map((h) => col(h));
+    d.predios.forEach((b) => {
+      const pts = b.g.map(([la, ln]) => [wx(ln), wz(la)]); if (pts.length < 3) return;
+      let area = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], c2 = pts[(i + 1) % pts.length]; area += a[0] * c2[1] - c2[0] * a[1]; } area = Math.abs(area / 2);
+      if (area < 0.0004) return;
+      const alt = Math.min(1.8, Math.max(0.18, Math.sqrt(area) * 0.9)) * (0.8 + rnd() * 0.5);
+      const forma = new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z)));
+      const geo = new T.ExtrudeGeometry(forma, { depth: alt, bevelEnabled: false }).toNonIndexed(); geo.rotateX(-Math.PI / 2);
+      const a = geo.attributes.position.array, cc = paleta[Math.floor(rnd() * paleta.length)];
+      for (let i = 0; i < a.length; i += 3) { pos.push(a[i], a[i + 1], a[i + 2]); cor.push(cc.r, cc.g, cc.b); }
+      geo.dispose();
+      g.fillStyle = '#F0F'; caminhoDe(g, b.g, pxk, true); g.fill();
+    });
+    if (pos.length) {
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(cor, 3)); geo.computeVertexNormals();
+      const pm = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })); pm.castShadow = pm.receiveShadow = true; deco.add(pm);
+    }
+    const im = g.getImageData(0, 0, mk.width, mk.height).data;
+    const tipo = (x, z) => { // o que tem no chão neste ponto do mundo
+      const u = Math.floor((x / m.k + m.xc - m.x0) * n * esc), v = Math.floor((z / m.k + m.yc - m.y0) * n * esc);
+      if (u < 0 || v < 0 || u >= mk.width || v >= mk.height) return 'fora';
+      const i = (v * mk.width + u) * 4, r = im[i], gg = im[i + 1], b = im[i + 2];
+      return r > 128 && b > 128 ? 'predio' : r > 128 ? 'rua' : b > 128 ? 'agua' : gg > 128 ? 'verde' : 'livre';
+    };
+    const marcos = [[wx(dados.casa.lng), wz(dados.casa.lat)]].concat(dados.paradas.filter((p) => p.lat != null).map((p) => [wx(p.lng), wz(p.lat)]));
+    const longe = (x, z, r) => marcos.every(([a, b]) => Math.hypot(a - x, b - z) > r);
+    const livreEmVolta = (x, z, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]].every(([a, b]) => tipo(x + a, z + b) === 'livre');
+    // casinhas onde não há prédio de verdade
+    const casas = [];
+    if (d.predios.length < 400) {
+      for (let i = 0; i < 3000 && casas.length < 200; i++) {
+        const x = (rnd() - 0.5) * m.W, z = (rnd() - 0.5) * m.H, w = 0.8 + rnd() * 0.9, p2 = 0.7 + rnd() * 0.6;
+        if (rnd() > 0.5 || !longe(x, z, 2.8) || !livreEmVolta(x, z, Math.max(w, p2) * 0.8)) continue;
+        if (casas.some((c2) => Math.hypot(c2.x - x, c2.z - z) < (Math.max(c2.w, c2.p) + Math.max(w, p2)) / 2 + 0.5)) continue;
+        casas.push({ x: x, z: z, w: w, p: p2, h: 0.35 + rnd() * rnd() * 1.6, r: giro });
+      }
+    }
+    if (casas.length) {
+      const caixa = new T.BoxGeometry(1, 1, 1); caixa.translate(0, 0.5, 0);
+      const ins = new T.InstancedMesh(caixa, new T.MeshStandardMaterial({ roughness: 0.85 }), casas.length), mt = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
+      const teto = new T.InstancedMesh(caixa, mat('#5A5043', { roughness: 0.8 }), casas.length);
+      casas.forEach((c2, i) => {
+        q.setFromEuler(e.set(0, c2.r, 0));
+        mt.compose(new T.Vector3(c2.x, 0, c2.z), q, new T.Vector3(c2.w, c2.h, c2.p)); ins.setMatrixAt(i, mt); ins.setColorAt(i, paleta[Math.floor(rnd() * paleta.length)]);
+        mt.compose(new T.Vector3(c2.x, c2.h, c2.z), q, new T.Vector3(c2.w * 0.92, 0.06, c2.p * 0.92)); teto.setMatrixAt(i, mt);
+      });
+      ins.castShadow = ins.receiveShadow = true; deco.add(ins); deco.add(teto);
+    }
+    // árvores: muitas nas praças, algumas soltas
+    const arv = [];
+    for (let i = 0; i < 5000 && arv.length < 260; i++) {
+      const x = (rnd() - 0.5) * m.W, z = (rnd() - 0.5) * m.H, t = tipo(x, z);
+      if ((t === 'verde' && rnd() < 0.6) || (t === 'livre' && rnd() < 0.018)) { if (longe(x, z, 1.8) && !arv.some((a) => Math.hypot(a.x - x, a.z - z) < 0.55)) arv.push({ x: x, z: z, s: 0.7 + rnd() * 0.6 }); }
+    }
+    if (arv.length) {
+      const copa = new T.InstancedMesh(new T.IcosahedronGeometry(0.55, 1), new T.MeshStandardMaterial({ roughness: 0.9 }), arv.length);
+      const tronco = new T.InstancedMesh(new T.CylinderGeometry(0.08, 0.11, 0.6, 6), mat('#5B4330'), arv.length), mt = new T.Matrix4(), um = new T.Quaternion();
+      const verdes = [col('#3F6233'), col('#4E7740')];
+      arv.forEach((a, i) => {
+        mt.compose(new T.Vector3(a.x, 0.3, a.z), um, new T.Vector3(1, 1, 1)); tronco.setMatrixAt(i, mt);
+        mt.compose(new T.Vector3(a.x, 0.75 + 0.45 * a.s, a.z), um, new T.Vector3(a.s, a.s, a.s)); copa.setMatrixAt(i, mt); copa.setColorAt(i, verdes[i % 2]);
+      });
+      copa.castShadow = tronco.castShadow = true; deco.add(tronco); deco.add(copa);
+    }
+  }
+  /** Se não der para buscar o traçado das ruas, usa a imagem pronta do mapa, escurecida no tom do app. */
+  function chaoPorAzulejos(g, tex, n0, desenharRota, chave) {
+    const m = mundo, c = g.canvas;
+    let z = 17; while (z > 10 && Math.pow(2, z) * 256 > n0 * 1.05) z--;
+    const n = 256 * Math.pow(2, z), esc = n0 / n;
+    const tx0 = Math.floor(m.x0 * Math.pow(2, z)), tx1 = Math.floor(m.x1 * Math.pow(2, z)), ty0 = Math.floor(m.y0 * Math.pow(2, z)), ty1 = Math.floor(m.y1 * Math.pow(2, z));
     const base = document.createElement('canvas'); base.width = c.width; base.height = c.height; const bg = base.getContext('2d');
     const pend = [];
     for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
       pend.push(new Promise((ok) => {
         const im = new Image(); im.crossOrigin = 'anonymous';
-        im.onload = () => { bg.drawImage(im, tx * 256 - m.x0 * n, ty * 256 - m.y0 * n); ok(true); }; im.onerror = () => ok(false);
+        im.onload = () => { bg.drawImage(im, (tx * 256 - m.x0 * n) * esc, (ty * 256 - m.y0 * n) * esc, 256 * esc + 1, 256 * esc + 1); ok(true); }; im.onerror = () => ok(false);
         im.src = 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png';
       }));
     }
