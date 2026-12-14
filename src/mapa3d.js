@@ -263,6 +263,11 @@
     if (cc !== chaveChao) { chaveChao = cc; criarChao(); }
     if (!dados.semCasa) { const casa = casinha(); casa.position.set(wx(dados.casa.lng), 0, wz(dados.casa.lat)); din.add(casa); }
     bandeiras = dados.paradas.filter((p) => p.lat != null).map((p) => { const b = bandeira(p); b.position.set(wx(p.lng), 0, wz(p.lat)); b.scale.setScalar(ESC_BAND); din.add(b); return b; });
+    // Bandeiras no mesmo ponto (mesma rua ou bairro) ficam lado a lado, em vez de uma em cima da outra.
+    const grupos = [];
+    bandeiras.forEach((b) => { const g = grupos.find((x) => Math.hypot(x[0].position.x - b.position.x, x[0].position.z - b.position.z) < 2.2); if (g) g.push(b); else grupos.push([b]); });
+    grupos.forEach((g) => { if (g.length < 2) return; const cx = g[0].position.x, cz = g[0].position.z, r = 1.3 + g.length * 0.25;
+      g.forEach((b, i) => { const a = i / g.length * Math.PI * 2 - Math.PI / 2; b.position.set(cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r); }); });
     proxBand = bandeiras.find((b) => b.userData.id === dados.proxId) || null;
     montarCaminho(); t0 = null;
     if (!caminho) { const c0 = { x: wx(dados.casa.lng) + 2.2, z: wz(dados.casa.lat) + 1.2 }; carro.position.set(c0.x, 0, c0.z); }

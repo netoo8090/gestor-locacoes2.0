@@ -780,13 +780,19 @@ function rotaHoje(locs, hoje) {
 /* ================= Mapa da rota: endereços no mapa, ordem das paradas e caminho pelas ruas ================= */
 const CASA_PADRAO = 'Rua Almirante Jaceguais, 50, Isaura Parente, Rio Branco, AC';
 const RB_CENTRO = { lat: -9.9747, lng: -67.8100 };
-const GEO_V = 2; // versão da busca: resultados "não achei" de versões antigas são buscados de novo
+const GEO_V = 3; // versão da busca: resultados "não achei" de versões antigas são buscados de novo
 const RB_CAIXA = '-68.35,-9.6,-67.4,-10.35'; // região de Rio Branco, para a busca não achar rua com o mesmo nome em outra cidade
 const LS_ROTA = LS_KEY + '-rota';
 let mapaSel = null, mapaCam = 'geral', marcandoId = null;
 function cfgCasa() { const c = S.config.find((x) => x.id === 'casa') || {}; return { endereco: (c.endereco || '').trim() || CASA_PADRAO }; }
 function chaveGeo(end) { return norm(end).replace(/[.\/#$\[\]~*]/g, ' ').replace(/\s+/g, ' ').trim(); }
-function geoDe(end) { const g = ((S.config.find((x) => x.id === 'geo') || {}).mapa || {})[chaveGeo(end)]; return !g ? null : g.lat != null ? g : (g.v || 1) < GEO_V ? null : 'nao'; }
+function geoDe(end) {
+  const g = ((S.config.find((x) => x.id === 'geo') || {}).mapa || {})[chaveGeo(end)];
+  if (!g) return null;
+  if (g.manual) return g;
+  if ((g.v || 1) < GEO_V && (g.lat == null || g.aprox)) return null; // busca de novo com o jeito novo
+  return g.lat != null ? g : 'nao';
+}
 function guardarGeo(end, g) {
   const atualG = S.config.find((x) => x.id === 'geo') || { id: 'geo', mapa: {} };
   const mapa = Object.assign({}, atualG.mapa); mapa[chaveGeo(end)] = Object.assign({ end: end }, g);
@@ -806,8 +812,9 @@ async function rodarGeo() {
   }
   geoAtivo = false;
 }
-/** Acha o endereço no mapa (OpenStreetMap). Tenta do jeito escrito, depois pela rua (com e sem "s" no fim, que é erro comum)
-    e, por último, pelo bairro. Devolve {lat,lng,aprox?}, {nao} se não achou, ou null se não deu para buscar (sem internet). */
+/** Acha o endereço no mapa. Ordem: OpenStreetMap com o endereço escrito; OpenStreetMap pela rua e número;
+    Correios (ViaCEP acha a rua mesmo com o nome um pouco diferente, e a AwesomeAPI dá o ponto do CEP);
+    OpenStreetMap só pela rua; e por último o bairro. Devolve {lat,lng,aprox?}, {nao} ou null (sem internet). */
 async function buscarEndereco(end) {
   const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&bounded=1&viewbox=' + RB_CAIXA;
   const tenta = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('busca ' + r.status); const j = await r.json(); return j && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null; };
@@ -816,21 +823,44 @@ async function buscarEndereco(end) {
   const ehNum = (t) => /^(n[ºo°.]?\s*)?\d+[a-z]?$/i.test(t);
   const partes = end.split(/[,\-–]/).map((t) => t.trim()).filter((t) => t && !/^(rio branco|ac|acre|brasil|\d{5}-?\d{3})$/i.test(t));
   const num = (partes.find(ehNum) || ((partes[0] || '').match(/\d+[a-z]?$/i) || [''])[0]).replace(/\D/g, '');
-  const rua = (partes[0] || '').replace(/[\s,]*(n[ºo°.]?\s*)?\d+[a-z]?$/i, '').trim();
+  const rua = (partes[0] || '').replace(/[\s,]+(n[ºo°.]?\s*)?\d+[a-z]?$/i, '').trim();
   const bairro = partes.slice(1).find((t) => !ehNum(t)) || '';
   const ruas = rua ? [rua, /s$/i.test(rua) ? rua.slice(0, -1) : rua + 's'] : [];
-  const passos = [{ u: livre(end) }];
-  ruas.forEach((r) => { if (num) passos.push({ u: porRua(num + ' ' + r) }); });
-  ruas.forEach((r) => passos.push({ u: porRua(r), aprox: 'rua' }));
-  if (bairro) passos.push({ u: livre(bairro), aprox: 'bairro' });
-  try {
-    for (let i = 0; i < passos.length; i++) {
-      if (i) await espera(1100);
-      const g = await tenta(passos[i].u);
-      if (g) { if (passos[i].aprox) g.aprox = passos[i].aprox; return g; }
-    }
-    return { nao: hojeISO(), v: GEO_V };
-  } catch (e) { return null; }
+  const passos = [{ f: () => tenta(livre(end)) }];
+  ruas.forEach((r) => { if (num) passos.push({ f: () => tenta(porRua(num + ' ' + r)) }); });
+  if (rua) passos.push({ f: () => buscarPorCep(rua, num, bairro), aprox: 'rua', semEspera: true });
+  ruas.forEach((r) => passos.push({ f: () => tenta(porRua(r)), aprox: 'rua' }));
+  if (bairro) passos.push({ f: () => tenta(livre(bairro)), aprox: 'bairro' });
+  let falhas = 0;
+  for (let i = 0; i < passos.length; i++) {
+    if (i && !passos[i].semEspera) await espera(1100); // o OpenStreetMap pede no máximo 1 busca por segundo
+    try { const g = await passos[i].f(); if (g) { if (passos[i].aprox) g.aprox = passos[i].aprox; g.v = GEO_V; return g; } }
+    catch (e) { falhas++; }
+  }
+  return falhas === passos.length ? null : { nao: hojeISO(), v: GEO_V };
+}
+/** Correios: acha os CEPs da rua em Rio Branco, escolhe o trecho certo pelo número e bairro, e pega o ponto do CEP. */
+async function buscarPorCep(rua, num, bairro) {
+  const nome = rua.replace(/^(rua|r\.|avenida|av\.?|travessa|tv\.?|trav\.?|estrada|ramal|alameda|beco|passagem|conjunto|conj\.?)\s+/i, '').trim();
+  if (nome.length < 3) return null;
+  const r = await fetch('https://viacep.com.br/ws/AC/Rio%20Branco/' + encodeURIComponent(nome) + '/json/');
+  if (!r.ok) throw new Error('viacep ' + r.status);
+  const lista = await r.json(); if (!Array.isArray(lista) || !lista.length) return null;
+  const n = Number(num) || 0, nb = norm(bairro), nr = norm(nome);
+  const cabe = (comp) => {
+    if (!n || !comp) return 0; const c = comp.toLowerCase(), ns = (c.match(/\d+/g) || []).map(Number);
+    if (/lado par/.test(c) && n % 2) return -1; if (/lado [íi]mpar/.test(c) && !(n % 2)) return -1;
+    if (/at[ée]/.test(c) && ns.length) return n <= Math.max(...ns) ? 3 : -1;
+    if (/ao fim/.test(c) && ns.length) return n >= Math.min(...ns) ? 3 : -1;
+    if (ns.length >= 2) return n >= ns[0] && n <= ns[ns.length - 1] ? 3 : -1;
+    return 0;
+  };
+  const nota = (x) => (nb && norm(x.bairro).indexOf(nb) >= 0 ? 2 : 0) + cabe(x.complemento) + (norm(x.logradouro).replace(/^(rua|avenida|travessa|estrada|ramal|alameda|beco)\s+/, '') === nr ? 1 : 0);
+  const melhor = lista.slice().sort((a, b) => nota(b) - nota(a))[0];
+  const cep = String(melhor.cep || '').replace(/\D/g, ''); if (cep.length !== 8) return null;
+  const c = await (await fetch('https://cep.awesomeapi.com.br/json/' + cep)).json();
+  const lat = Number(c && c.lat), lng = Number(c && c.lng);
+  return isFinite(lat) && isFinite(lng) && lat && lng ? { lat: lat, lng: lng, cep: cep } : null;
 }
 const distM = (a, b) => { const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) * r / 2), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * 6371000; };
 
@@ -873,7 +903,8 @@ function planoRota(hoje) {
   const lista = feitos.concat(pendOrd, ps.filter((p) => p.feito && p.lat == null), semMapa.filter((p) => !p.feito));
   lista.forEach((p, i) => { p.num = i + 1; });
   const prox = pendOrd[0] || semMapa.find((p) => !p.feito) || null;
-  return { casa: casa, casaNao: casaNao, casaEnd: casaEnd, paradas: lista, pendOrd: pendOrd, feitos: feitos, prox: prox, caminho: caminho, km: km, min: min, total: ps.length, feitosN: ps.filter((p) => p.feito).length };
+  const buscando = ps.filter((p) => p.sit === 'buscando').length, semLugar = ps.filter((p) => !p.feito && (p.sit === 'nao' || p.sit === 'semEnd')).length;
+  return { casa: casa, casaNao: casaNao, casaEnd: casaEnd, buscando: buscando, semLugar: semLugar, paradas: lista, pendOrd: pendOrd, feitos: feitos, prox: prox, caminho: caminho, km: km, min: min, total: ps.length, feitosN: ps.filter((p) => p.feito).length };
 }
 async function calcularRota(chave, ini, pend) {
   rotaBuscando = chave;
@@ -932,7 +963,9 @@ function proxHtml(pl) {
 }
 function blocoMapaMini(pl) {
   return '<button class="mapa-mini" data-act="abrirMapa" aria-label="Abrir o mapa da rota de hoje"><span class="mapa-slot" data-mapa="mini">' + (pl.casa || pl.casaNao ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…</span>') + '</span>' +
-    (pl.casaNao ? '<span class="mapa-aviso">' + ic('alertCircleOutline', 18) + 'Não achei sua casa no mapa. Toque para marcar.</span>' : '') +
+    (pl.casaNao ? '<span class="mapa-aviso">' + ic('alertCircleOutline', 18) + 'Não achei sua casa no mapa. Toque para marcar.</span>'
+      : pl.buscando ? '<span class="mapa-aviso info">' + ic('mapMarkerOutline', 18) + 'Procurando ' + (pl.buscando === 1 ? '1 endereço' : pl.buscando + ' endereços') + ' no mapa…</span>'
+      : pl.semLugar ? '<span class="mapa-aviso">' + ic('alertCircleOutline', 18) + (pl.semLugar === 1 ? '1 parada ficou' : pl.semLugar + ' paradas ficaram') + ' sem lugar no mapa. Toque para marcar.</span>' : '') +
     '<span class="mapa-mini-info"><span class="grow">' + (pl.prox ? 'Próxima: <b>' + pl.prox.num + ' · ' + esc(pl.prox.nome) + '</b>' : 'Rota concluída') + (pl.km != null ? '<span class="muted mono"> · ' + kmTxt(pl) + '</span>' : '') + '</span>' +
     '<span class="mapa-abrir">' + ic('mapMarkerOutline', 18) + 'Abrir mapa</span></span></button>';
 }

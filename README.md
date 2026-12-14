@@ -94,8 +94,11 @@ recolher, cinza com ✓ = feito). Tocando no mapinha abre o mapa grande:
   parada). O ponto de saída fica em **Ajustes → Ponto de saída da rota**.
 
 Serviços gratuitos usados: mapa do **OpenStreetMap**, busca de endereços
-**Nominatim** (no máximo 1 busca por segundo, e cada endereço é buscado uma
-vez só e fica guardado) e rotas pelas ruas do **OSRM**. Sem internet, o mapa
+**Nominatim** (no máximo 1 busca por segundo) com reforço dos **Correios**
+(ViaCEP acha a rua pelo nome e a AwesomeAPI dá o ponto do CEP) quando a rua
+não está no OpenStreetMap, e rotas pelas ruas do **OSRM**. Cada endereço é
+buscado uma vez só e fica guardado. Paradas que caem no mesmo ponto aparecem
+lado a lado. Sem internet, o mapa
 mostra a última rota calculada ou liga as paradas em linha reta. O 3D usa
 `vendor/three.min.js`, que só é baixado quando o mapa aparece.
 
