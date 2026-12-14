@@ -254,14 +254,14 @@
 
   /* ---------- Montar cena com os dados ---------- */
   function aplicarDados() {
-    const chave = JSON.stringify([dados.casa, dados.paradas, dados.caminho && dados.caminho.length, dados.rota && dados.rota.length]);
+    const chave = JSON.stringify([dados.casa, dados.semCasa, dados.paradas, dados.caminho && dados.caminho.length, dados.rota && dados.rota.length]);
     if (chave === chaveCena) return; chaveCena = chave;
     const novoMundo = calcularMundo(dados), cc = [novoMundo.x0, novoMundo.y0, novoMundo.x1, novoMundo.y1].map((v) => v.toFixed(7)).join() + (dados.rota ? dados.rota.length : 0);
     mundo = novoMundo;
     if (din) { S.remove(din); din.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
     din = new T.Group(); S.add(din);
     if (cc !== chaveChao) { chaveChao = cc; criarChao(); }
-    const casa = casinha(); casa.position.set(wx(dados.casa.lng), 0, wz(dados.casa.lat)); din.add(casa);
+    if (!dados.semCasa) { const casa = casinha(); casa.position.set(wx(dados.casa.lng), 0, wz(dados.casa.lat)); din.add(casa); }
     bandeiras = dados.paradas.filter((p) => p.lat != null).map((p) => { const b = bandeira(p); b.position.set(wx(p.lng), 0, wz(p.lat)); b.scale.setScalar(ESC_BAND); din.add(b); return b; });
     proxBand = bandeiras.find((b) => b.userData.id === dados.proxId) || null;
     montarCaminho(); t0 = null;

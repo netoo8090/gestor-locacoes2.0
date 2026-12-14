@@ -369,6 +369,7 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 .mapa3d-cv{display:block;width:100%;height:100%;touch-action:manipulation}
 .mapa-slot.marcando .mapa3d-cv{cursor:crosshair}
 .mapa3d-erro{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;color:#C2BCB1;font-size:14px}
+.mapa-aviso{display:flex;align-items:center;gap:6px;padding:8px 12px 0;font-size:13.5px;font-weight:600;color:var(--warn)}
 .mapa-mini-info{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:14px}
 .mapa-mini-info .grow,.mapa-prox .grow,.mapa-sheet .grow,.mapa-item .grow{flex:1;min-width:0}
 .mapa-abrir{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--primaryInk);font-weight:600}
@@ -684,14 +685,14 @@ try {
 
   /* ---------- Montar cena com os dados ---------- */
   function aplicarDados() {
-    const chave = JSON.stringify([dados.casa, dados.paradas, dados.caminho && dados.caminho.length, dados.rota && dados.rota.length]);
+    const chave = JSON.stringify([dados.casa, dados.semCasa, dados.paradas, dados.caminho && dados.caminho.length, dados.rota && dados.rota.length]);
     if (chave === chaveCena) return; chaveCena = chave;
     const novoMundo = calcularMundo(dados), cc = [novoMundo.x0, novoMundo.y0, novoMundo.x1, novoMundo.y1].map((v) => v.toFixed(7)).join() + (dados.rota ? dados.rota.length : 0);
     mundo = novoMundo;
     if (din) { S.remove(din); din.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
     din = new T.Group(); S.add(din);
     if (cc !== chaveChao) { chaveChao = cc; criarChao(); }
-    const casa = casinha(); casa.position.set(wx(dados.casa.lng), 0, wz(dados.casa.lat)); din.add(casa);
+    if (!dados.semCasa) { const casa = casinha(); casa.position.set(wx(dados.casa.lng), 0, wz(dados.casa.lat)); din.add(casa); }
     bandeiras = dados.paradas.filter((p) => p.lat != null).map((p) => { const b = bandeira(p); b.position.set(wx(p.lng), 0, wz(p.lat)); b.scale.setScalar(ESC_BAND); din.add(b); return b; });
     proxBand = bandeiras.find((b) => b.userData.id === dados.proxId) || null;
     montarCaminho(); t0 = null;
@@ -1741,13 +1742,15 @@ function rotaHoje(locs, hoje) {
 }
 
 /* ================= Mapa da rota: endereços no mapa, ordem das paradas e caminho pelas ruas ================= */
-const CASA_PADRAO = 'Rua Almirante Jaceguai, 50, Isaura Parente, Rio Branco, AC';
+const CASA_PADRAO = 'Rua Almirante Jaceguais, 50, Isaura Parente, Rio Branco, AC';
+const RB_CENTRO = { lat: -9.9747, lng: -67.8100 };
+const GEO_V = 2; // versão da busca: resultados "não achei" de versões antigas são buscados de novo
 const RB_CAIXA = '-68.35,-9.6,-67.4,-10.35'; // região de Rio Branco, para a busca não achar rua com o mesmo nome em outra cidade
 const LS_ROTA = LS_KEY + '-rota';
 let mapaSel = null, mapaCam = 'geral', marcandoId = null;
 function cfgCasa() { const c = S.config.find((x) => x.id === 'casa') || {}; return { endereco: (c.endereco || '').trim() || CASA_PADRAO }; }
 function chaveGeo(end) { return norm(end).replace(/[.\/#$\[\]~*]/g, ' ').replace(/\s+/g, ' ').trim(); }
-function geoDe(end) { const g = ((S.config.find((x) => x.id === 'geo') || {}).mapa || {})[chaveGeo(end)]; return !g ? null : g.lat != null ? g : 'nao'; }
+function geoDe(end) { const g = ((S.config.find((x) => x.id === 'geo') || {}).mapa || {})[chaveGeo(end)]; return !g ? null : g.lat != null ? g : (g.v || 1) < GEO_V ? null : 'nao'; }
 function guardarGeo(end, g) {
   const atualG = S.config.find((x) => x.id === 'geo') || { id: 'geo', mapa: {} };
   const mapa = Object.assign({}, atualG.mapa); mapa[chaveGeo(end)] = Object.assign({ end: end }, g);
@@ -1759,21 +1762,38 @@ window.addEventListener('online', () => { geoTentado = {}; aoMudarDados(); });
 function pedirGeo(end) { const k = chaveGeo(end); if (!k || geoTentado[k]) return; geoTentado[k] = 1; geoFila.push(end); if (!geoAtivo) rodarGeo(); }
 async function rodarGeo() {
   geoAtivo = true;
-  while (geoFila.length) { const end = geoFila.shift(); const g = await buscarEndereco(end); if (g) guardarGeo(end, g); await espera(1100); } // o serviço pede no máximo 1 busca por segundo
+  while (geoFila.length) {
+    const end = geoFila.shift(), g = await buscarEndereco(end);
+    if (g) guardarGeo(end, g);
+    else setTimeout(() => { delete geoTentado[chaveGeo(end)]; aoMudarDados(); }, 30000); // sem internet: tenta de novo daqui a pouco
+    await espera(1100); // o serviço pede no máximo 1 busca por segundo
+  }
   geoAtivo = false;
 }
-/** Acha o endereço no mapa (OpenStreetMap). Devolve {lat,lng}, {nao} se não achou, ou null se não deu para buscar (sem internet). */
+/** Acha o endereço no mapa (OpenStreetMap). Tenta do jeito escrito, depois pela rua (com e sem "s" no fim, que é erro comum)
+    e, por último, pelo bairro. Devolve {lat,lng,aprox?}, {nao} se não achou, ou null se não deu para buscar (sem internet). */
 async function buscarEndereco(end) {
-  const url = (q) => 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&bounded=1&viewbox=' + RB_CAIXA + '&q=' + encodeURIComponent(q);
-  const tenta = async (q) => { const r = await fetch(url(q)); if (!r.ok) throw new Error('busca ' + r.status); const j = await r.json(); return j && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null; };
-  const cidade = /rio branco/i.test(end) ? '' : ', Rio Branco, Acre';
+  const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&bounded=1&viewbox=' + RB_CAIXA;
+  const tenta = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('busca ' + r.status); const j = await r.json(); return j && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null; };
+  const livre = (q) => base + '&q=' + encodeURIComponent(q + (/rio branco/i.test(q) ? '' : ', Rio Branco, Acre'));
+  const porRua = (r) => base + '&street=' + encodeURIComponent(r) + '&city=Rio%20Branco&state=Acre';
+  const ehNum = (t) => /^(n[ºo°.]?\s*)?\d+[a-z]?$/i.test(t);
+  const partes = end.split(/[,\-–]/).map((t) => t.trim()).filter((t) => t && !/^(rio branco|ac|acre|brasil|\d{5}-?\d{3})$/i.test(t));
+  const num = (partes.find(ehNum) || ((partes[0] || '').match(/\d+[a-z]?$/i) || [''])[0]).replace(/\D/g, '');
+  const rua = (partes[0] || '').replace(/[\s,]*(n[ºo°.]?\s*)?\d+[a-z]?$/i, '').trim();
+  const bairro = partes.slice(1).find((t) => !ehNum(t)) || '';
+  const ruas = rua ? [rua, /s$/i.test(rua) ? rua.slice(0, -1) : rua + 's'] : [];
+  const passos = [{ u: livre(end) }];
+  ruas.forEach((r) => { if (num) passos.push({ u: porRua(num + ' ' + r) }); });
+  ruas.forEach((r) => passos.push({ u: porRua(r), aprox: 'rua' }));
+  if (bairro) passos.push({ u: livre(bairro), aprox: 'bairro' });
   try {
-    let g = await tenta(end + cidade);
-    if (!g) { // sem o número da casa, ao menos acha a rua
-      const s = end.replace(/\b(n[ºo°.]?\s*)?\d+[a-z]?\b/gi, ' ').replace(/(\s*,\s*)+/g, ', ').replace(/\s+/g, ' ').replace(/^[,\s]+|[,\s]+$/g, '');
-      if (s && s !== end) { await espera(1100); g = await tenta(s + cidade); if (g) g.aprox = true; }
+    for (let i = 0; i < passos.length; i++) {
+      if (i) await espera(1100);
+      const g = await tenta(passos[i].u);
+      if (g) { if (passos[i].aprox) g.aprox = passos[i].aprox; return g; }
     }
-    return g || { nao: hojeISO() };
+    return { nao: hojeISO(), v: GEO_V };
   } catch (e) { return null; }
 }
 const distM = (a, b) => { const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) * r / 2), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * 6371000; };
@@ -1794,28 +1814,30 @@ function planoRota(hoje) {
   });
   const casaEnd = cfgCasa().endereco, gc = geoDe(casaEnd);
   if (!gc) pedirGeo(casaEnd);
-  const casa = gc && gc !== 'nao' ? { lat: gc.lat, lng: gc.lng, end: casaEnd } : null;
+  const casa = gc && gc !== 'nao' ? { lat: gc.lat, lng: gc.lng, end: casaEnd, aprox: gc.aprox } : null, casaNao = gc === 'nao';
   const feitos = ps.filter((p) => p.feito && p.lat != null).sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
   const pend = ps.filter((p) => !p.feito && p.lat != null);
-  const ini = feitos.length ? feitos[feitos.length - 1] : casa;
+  let ini = feitos.length ? feitos[feitos.length - 1] : casa, primeiro = null;
+  if (!ini && pend.length) { primeiro = pend.slice().sort((a, b) => distM(RB_CENTRO, a) - distM(RB_CENTRO, b))[0]; ini = primeiro; } // sem a casa: começa pela parada mais central
+  const pendR = primeiro ? pend.filter((p) => p !== primeiro) : pend;
   let ordem = null, caminho = null, km = null, min = null;
-  if (ini && pend.length) {
-    const chave = JSON.stringify([[ini.lat, ini.lng], pend.map((p) => [p.id, p.lat, p.lng])]);
+  if (ini && pendR.length) {
+    const chave = JSON.stringify([[ini.lat, ini.lng], pendR.map((p) => [p.id, p.lat, p.lng])]);
     const c = rotaCache[chave];
     if (c) { ordem = c.ordem; caminho = c.caminho; km = c.km; min = c.min; }
-    else if (rotaBuscando !== chave) calcularRota(chave, ini, pend);
+    else if (rotaBuscando !== chave) calcularRota(chave, ini, pendR);
     if (!ordem) { // enquanto o caminho pelas ruas não chega: mais perto em linha reta
-      ordem = []; let cur = ini; const resto = pend.slice();
+      ordem = []; let cur = ini; const resto = pendR.slice();
       while (resto.length) { resto.sort((a, b) => distM(cur, a) - distM(cur, b)); cur = resto.shift(); ordem.push(cur.id); }
-      caminho = [[ini.lat, ini.lng]].concat(ordem.map((id) => { const p = pend.find((x) => x.id === id); return [p.lat, p.lng]; }));
+      caminho = [[ini.lat, ini.lng]].concat(ordem.map((id) => { const p = pendR.find((x) => x.id === id); return [p.lat, p.lng]; }));
     }
   }
-  const pendOrd = ordem ? ordem.map((id) => pend.find((p) => p.id === id)).filter(Boolean) : [];
+  const pendOrd = (primeiro ? [primeiro] : []).concat(ordem ? ordem.map((id) => pendR.find((p) => p.id === id)).filter(Boolean) : []);
   const semMapa = ps.filter((p) => p.lat == null);
   const lista = feitos.concat(pendOrd, ps.filter((p) => p.feito && p.lat == null), semMapa.filter((p) => !p.feito));
   lista.forEach((p, i) => { p.num = i + 1; });
   const prox = pendOrd[0] || semMapa.find((p) => !p.feito) || null;
-  return { casa: casa, casaEnd: casaEnd, paradas: lista, pendOrd: pendOrd, feitos: feitos, prox: prox, caminho: caminho, km: km, min: min, total: ps.length, feitosN: ps.filter((p) => p.feito).length };
+  return { casa: casa, casaNao: casaNao, casaEnd: casaEnd, paradas: lista, pendOrd: pendOrd, feitos: feitos, prox: prox, caminho: caminho, km: km, min: min, total: ps.length, feitosN: ps.filter((p) => p.feito).length };
 }
 async function calcularRota(chave, ini, pend) {
   rotaBuscando = chave;
@@ -1856,9 +1878,10 @@ function urlRotaCompleta(pl) {
     : 'https://www.google.com/maps/dir/?api=1&destination=' + dest + (meio.length ? '&waypoints=' + encodeURIComponent(meio.join('|')) : '') + '&travelmode=driving';
 }
 function dadosMapa(pl) {
-  if (!pl.casa) return null;
+  if (!pl.casa && !pl.casaNao) return null;
+  const c = pl.casa || (pl.paradas.find((p) => p.lat != null) || RB_CENTRO);
   return {
-    casa: { lat: pl.casa.lat, lng: pl.casa.lng },
+    casa: { lat: c.lat, lng: c.lng }, semCasa: !pl.casa,
     paradas: pl.paradas.filter((p) => p.lat != null).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, tipo: p.tipo, num: p.num, feito: p.feito })),
     proxId: pl.pendOrd[0] ? pl.pendOrd[0].id : null,
     rota: pl.caminho, caminho: pl.caminho, paradasCaminho: pl.pendOrd.map((p) => [p.lat, p.lng]),
@@ -1872,7 +1895,8 @@ function proxHtml(pl) {
   return numPin(p) + '<span class="grow"><span class="mapa-prox-sub">Próxima parada · ' + (p.tipo === 'e' ? 'entregar' : 'recolher') + '<\/span><br>' + esc(p.nome) + '<\/span>' + (pl.km != null ? '<b class="mono">' + kmTxt(pl).split(' · ')[0] + '<\/b>' : '');
 }
 function blocoMapaMini(pl) {
-  return '<button class="mapa-mini" data-act="abrirMapa" aria-label="Abrir o mapa da rota de hoje"><span class="mapa-slot" data-mapa="mini">' + (pl.casa ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…<\/span>') + '<\/span>' +
+  return '<button class="mapa-mini" data-act="abrirMapa" aria-label="Abrir o mapa da rota de hoje"><span class="mapa-slot" data-mapa="mini">' + (pl.casa || pl.casaNao ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…<\/span>') + '<\/span>' +
+    (pl.casaNao ? '<span class="mapa-aviso">' + ic('alertCircleOutline', 18) + 'Não achei sua casa no mapa. Toque para marcar.<\/span>' : '') +
     '<span class="mapa-mini-info"><span class="grow">' + (pl.prox ? 'Próxima: <b>' + pl.prox.num + ' · ' + esc(pl.prox.nome) + '<\/b>' : 'Rota concluída') + (pl.km != null ? '<span class="muted mono"> · ' + kmTxt(pl) + '<\/span>' : '') + '<\/span>' +
     '<span class="mapa-abrir">' + ic('mapMarkerOutline', 18) + 'Abrir mapa<\/span><\/span><\/button>';
 }
@@ -1887,7 +1911,7 @@ function sheetMapa(pl) {
   const l = p.l, tipo = p.tipo === 'e' ? 'ent' : 'rec', acao = p.tipo === 'e' ? 'Entregue' : 'Recolhido';
   return '<div class="mapa-sheet"><div class="mapa-sheet-top">' + numPin(p) + '<span class="grow"><b>' + (p.tipo === 'e' ? 'Entregar · ' : 'Recolher · ') + esc(p.nome) + '<\/b><span class="muted">' + esc(p.end || 'Sem endereço') + '<\/span><\/span>' +
     '<button class="iconbtn" data-act="mapaSel" data-id="" aria-label="Fechar">' + ic('close', 22) + '<\/button><\/div>' +
-    '<p style="margin:10px 0 12px;font-size:14.5px">' + esc(pecasTxt(pecasDe([l])) || itensResumo(l.itens)) + (p.aprox ? '<br><span class="c-warn" style="font-size:13px">Achei só a rua, não o número. Se a bandeira estiver no lugar errado, toque em "Corrigir local".<\/span>' : '') + '<\/p>' +
+    '<p style="margin:10px 0 12px;font-size:14.5px">' + esc(pecasTxt(pecasDe([l])) || itensResumo(l.itens)) + (p.aprox ? '<br><span class="c-warn" style="font-size:13px">Achei só ' + (p.aprox === 'bairro' ? 'o bairro' : 'a rua, não o número') + '. Se a bandeira estiver no lugar errado, toque em "Corrigir local".<\/span>' : '') + '<\/p>' +
     '<div class="mapa-acoes">' +
     '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(urlIrAte(p)) + '">' + ic('mapMarkerOutline', 18) + 'Ir até aqui<\/a>' +
     (l.cliente_telefone ? '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(waLink(l.cliente_telefone, msgRota(l, tipo, false))) + '">' + ic('whatsapp', 18) + 'Avisar<\/a>' : '') +
@@ -1965,10 +1989,10 @@ VIEWS.backup = function (p) {
       '<p class="' + (nuvemFalha || pendentes() ? 'c-warn' : 'muted') + '" style="margin:0 0 12px;font-weight:600;font-size:14px">' + esc(nuvemFalha || (pendentes() ? pendentes() + ' alteração(ões) guardada(s) neste aparelho, aguardando subir para a nuvem.' : 'Tudo salvo na nuvem.')) + '<\/p>' +
       btn('Sair da conta', 'sair', { cls: 'btn-outline', icon: 'logout' }) + '<\/div><\/section>'
     : '';
-  const gCasa = geoDe(cfgCasa().endereco);
+  const gCasa = geoDe(cfgCasa().endereco); if (!gCasa) pedirGeo(cfgCasa().endereco);
   const casaH = '<section class="section"><h2 class="sec">Ponto de saída da rota<\/h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">De onde a picape sai no mapa da rota.<\/p>' +
     '<label class="field" style="margin-top:12px"><span>Endereço<\/span><input class="input" data-f="casa" value="' + esc(p.fs.casa) + '"><\/label>' +
-    '<p class="help" style="margin:0 0 10px">' + (gCasa === 'nao' ? 'Não achei esse endereço no mapa. Marque no mapa.' : gCasa ? (gCasa.manual ? 'Marcado no mapa por você.' : 'Achado no mapa.') : 'Procurando no mapa…') + '<\/p>' +
+    '<p class="help" style="margin:0 0 10px">' + (gCasa === 'nao' ? 'Não achei esse endereço no mapa. Toque em Marcar no mapa.' : gCasa ? (gCasa.manual ? 'Marcado no mapa por você.' : gCasa.aprox === 'bairro' ? 'Achei só o bairro. Confira em Marcar no mapa.' : gCasa.aprox ? 'Achei a rua, mas não o número. Confira em Marcar no mapa.' : 'Achado no mapa.') : 'Procurando no mapa…') + '<\/p>' +
     '<div class="stack">' + btn('Salvar endereço', 'salvarCasa', { cls: 'btn-outline btn-block' }) + btn('Marcar no mapa', 'marcarNoMapa', { cls: 'btn-ghost', icon: 'crosshairsGps' }).replace('data-act="marcarNoMapa"', 'data-act="marcarNoMapa" data-id="casa"') + '<\/div><\/div><\/section>';
   const h = conta + casaH + '<section class="section"><h2 class="sec">Numeração das locações<\/h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '<\/b>.<\/p>' +
     '<label class="field" style="margin-top:12px"><span>Começar a contagem em<\/span><input class="input mono" data-f="inicio" inputmode="numeric" value="' + esc(p.fs.inicio) + '"><\/label>' +
@@ -2012,7 +2036,8 @@ VIEWS.mapaRota = function () {
   const chip = (m, t) => '<button class="chip" data-act="mapaCam" data-m="' + m + '" aria-pressed="' + (mapaCam === m) + '">' + t + '<\/button>';
   let h = '<div class="chips mapa-chips" role="group" aria-label="Câmera do mapa">' + chip('geral', 'Visão geral') + chip('seguir', 'Seguir picape') + '<\/div>';
   const alvo = marcandoId && (marcandoId === 'casa' ? 'sua casa' : ((pl.paradas.find((p) => p.id === marcandoId) || {}).nome || ''));
-  h += '<div class="mapa-wrap"><div class="mapa-slot mapa-cheio" data-mapa="cheio">' + (pl.casa ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…<\/span>') + '<\/div>' +
+  h += '<div class="mapa-wrap"><div class="mapa-slot mapa-cheio" data-mapa="cheio">' + (pl.casa || pl.casaNao ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…<\/span>') + '<\/div>' +
+    (pl.casaNao && !marcandoId ? '<div class="mapa-marcando">' + ic('alertCircleOutline', 20) + '<span class="grow">Não achei sua casa no mapa<\/span><button class="btn btn-sm" data-act="marcarNoMapa" data-id="casa">Marcar<\/button><\/div>' : '') +
     (pl.total ? '<div class="mapa-prox" id="mapa-prox">' + proxHtml(pl) + '<\/div>' : '') + '<span class="mapa-attr">© OpenStreetMap<\/span>' +
     (marcandoId ? '<div class="mapa-marcando">' + ic('crosshairsGps', 20) + '<span class="grow">Toque no mapa onde fica ' + esc(alvo) + '<\/span><button class="btn btn-sm" data-act="cancelarMarcar">Cancelar<\/button><\/div>' : '') + '<\/div>';
   if (!pl.total) h += '<p class="muted" style="margin:16px 0">Nada para entregar ou recolher hoje.<\/p>';
@@ -2612,7 +2637,7 @@ const ACT = {
     const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
   },
   formaPag: (d) => { const fs = fsAtual(); fs.forma = fs.forma === d.v ? '' : d.v; document.querySelectorAll('[data-act="formaPag"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.forma))); },
-  abrirMapa: () => { mapaSel = null; marcandoId = null; ir('mapaRota'); },
+  abrirMapa: () => { mapaSel = null; marcandoId = planoRota(hojeISO()).casaNao ? 'casa' : null; ir('mapaRota'); },
   mapaCam: (d) => { mapaCam = d.m; if (window.Mapa3D) Mapa3D.camera(mapaCam); document.querySelectorAll('[data-act="mapaCam"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mapaCam))); },
   mapaSel: (d) => {
     mapaSel = d.id && mapaSel !== d.id ? d.id : null; if (window.Mapa3D) Mapa3D.selecionar(mapaSel);
