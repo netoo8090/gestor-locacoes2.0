@@ -801,7 +801,7 @@ let mapaSel = null, mapaCam = 'seguir', marcandoId = null;
 const LS_MAPA = LS_KEY + '-exibir-mapa';
 /* Visual novo (em teste): liga/desliga em Ajustes. A classe v2 no <html> troca cores, formas e fontes. */
 const LS_VISUAL = LS_KEY + '-visual';
-function visualNovo() { try { return localStorage.getItem(LS_VISUAL) === '1'; } catch (e) { return false; } }
+function visualNovo() { try { return localStorage.getItem(LS_VISUAL) !== '0'; } catch (e) { return true; } }
 /** Cartão grande da próxima parada (visual novo): quem, onde, o que levar e o botão para ir. */
 function cartaoProxima(hoje) {
   const pl = planoRota(hoje), p = pl.prox; if (!p) return '';
@@ -1323,7 +1323,7 @@ VIEWS.recibo = function (p) {
       cv.toBlob((b) => { reciboBlob = b; }, 'image/png');
       const ld = $('#rec-load'); if (ld) ld.remove();
       const papel = $('#rec-papel'), car = $('#rec-carimbo'), k = cv.carimbo;
-      if (ultimaTr !== 'push' || Mov.reduz() || !papel || !car || !k) { img.src = cv.toDataURL('image/png'); return; }
+      if (ultimaTr !== 'push' || Mov.reduz() || !papel || !car || !k) { img.src = cv.toDataURL('image/png'); if (car) car.remove(); return; }
       // primeiro o papel sem o carimbo desce da impressora; depois o carimbo bate e fica a imagem completa
       img.src = desenharRecibo(r, true).toDataURL('image/png');
       car.src = k.cv.toDataURL('image/png');

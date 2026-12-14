@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#17140F">
+<meta name="theme-color" content="#050505">
 <link rel="icon" type="image/png" href="__LOGO64__">
 <link rel="apple-touch-icon" href="__TOUCH180__">
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Batalha's">
 <title>Batalha's Locações</title>
-<script>try{if(localStorage.getItem('gestor-locacoes-v2-visual')==='1')document.documentElement.classList.add('v2')}catch(e){}</script>
+<script>try{if(localStorage.getItem('gestor-locacoes-v2-visual')!=='0')document.documentElement.classList.add('v2')}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Poppins:wght@600;700;800&family=Sora:wght@600;700&display=swap">
@@ -407,10 +407,10 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 
 /* ===== Visual novo (teste): base Binance, rota do Uber, camadas da Linear, gavetas do Spotify, número do Wise ===== */
 @media (prefers-color-scheme:dark){html.v2{
-  --paper:#0B0E11;--card:#161A1E;--card2:#1E2329;--card3:#2B3139;--line:#252A31;--ink:#EAECEF;--soft:#929AA5;
+  --paper:#050505;--card:#121212;--card2:#1A1A1A;--card3:#262626;--line:#202020;--ink:#EDEDED;--soft:#9C9C9C;
   --primary:#FCB800;--primarySoft:rgba(252,184,0,.12);--primaryInk:#FCB800;
   --ok:#0ECB81;--okSoft:rgba(14,203,129,.13);--danger:#F6465D;--dangerSoft:rgba(246,70,93,.13);
-  --warn:#FF9F43;--warnSoft:rgba(255,159,67,.13);--neutralSoft:#2B3139;--night:#1E2329}}
+  --warn:#FF9F43;--warnSoft:rgba(255,159,67,.13);--neutralSoft:#262626;--night:#1A1A1A}}
 html.v2{--fDisplay:'Poppins',system-ui,sans-serif;--card2:var(--neutralSoft);--card3:var(--line)}
 html.v2 .mono{font-family:var(--fText);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 html.v2 h1.page{font:700 30px/1.1 var(--fDisplay);letter-spacing:-.04em}
