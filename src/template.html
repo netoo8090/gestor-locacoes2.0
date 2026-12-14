@@ -12,9 +12,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Batalha's">
 <title>Batalha's Locações</title>
+<script>try{if(localStorage.getItem('gestor-locacoes-v2-visual')==='1')document.documentElement.classList.add('v2')}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Poppins:wght@700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Poppins:wght@600;700;800&family=Sora:wght@600;700&display=swap">
 <style>
 :root{
   /* Paleta da Batalha's Locações: amarelo da logo + preto */
@@ -403,6 +404,69 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 .mapa-item-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px;border:0;background:none;color:inherit;font:inherit;text-align:left}
 .mapa-item.feito b,.mapa-item.feito .muted{text-decoration:line-through;color:var(--soft)}
 .mapa-st{font-size:12.5px;font-weight:600}
+
+/* ===== Visual novo (teste): base Binance, rota do Uber, camadas da Linear, gavetas do Spotify, número do Wise ===== */
+@media (prefers-color-scheme:dark){html.v2{
+  --paper:#0B0E11;--card:#161A1E;--card2:#1E2329;--card3:#2B3139;--line:#252A31;--ink:#EAECEF;--soft:#929AA5;
+  --primary:#FCB800;--primarySoft:rgba(252,184,0,.12);--primaryInk:#FCB800;
+  --ok:#0ECB81;--okSoft:rgba(14,203,129,.13);--danger:#F6465D;--dangerSoft:rgba(246,70,93,.13);
+  --warn:#FF9F43;--warnSoft:rgba(255,159,67,.13);--neutralSoft:#2B3139;--night:#1E2329}}
+html.v2{--fDisplay:'Poppins',system-ui,sans-serif;--card2:var(--neutralSoft);--card3:var(--line)}
+html.v2 .mono{font-family:var(--fText);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+html.v2 h1.page{font:700 30px/1.1 var(--fDisplay);letter-spacing:-.04em}
+html.v2 .rota-tit{font:700 24px var(--fDisplay);letter-spacing:-.035em}
+html.v2 h2.sec,html.v2 .dia-tit,html.v2 .dlg h2,html.v2 .conf-head h2{font-family:var(--fDisplay);font-weight:600;letter-spacing:-.02em}
+html.v2 .brand{border-bottom:0}
+html.v2 .top{background:color-mix(in srgb,var(--paper) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+/* formas: tudo que se toca é pílula; cartões com 16px e linha de 1px que é um degrau de superfície */
+html.v2 .btn{border-radius:999px;min-height:50px;font-weight:600}
+html.v2 .btn-sm{min-height:40px}
+html.v2 .btn-outline{background:var(--card2);border-color:transparent}
+html.v2 .input{border-radius:12px;background:var(--card2);border-color:transparent}
+html.v2 .card,html.v2 .sheet,html.v2 .carga,html.v2 .amanha,html.v2 .cal,html.v2 .dia-det,html.v2 .mapa-mini{border-radius:18px;background:var(--card);border-color:var(--line)}
+html.v2 .chip{background:var(--card2);border-color:transparent}
+html.v2 .hero{background:var(--card2);border-radius:20px}
+html.v2 .hero-num{font-family:var(--fDisplay);font-weight:800;letter-spacing:-.05em}
+/* rota: linhas como cartões, botões redondos, ação em pílula */
+html.v2 .ag-row{border-radius:16px;background:var(--card);border-color:var(--line);margin-bottom:8px}
+html.v2 .rota-row .ag-q{border-radius:10px}
+html.v2 .rota-row .ag-main{padding:10px 6px 10px 10px}
+html.v2 .rota-notas .nw{white-space:normal}
+html.v2 .rota-btn.conferir .ic{display:none}
+html.v2 .ag-map{width:38px;height:38px;margin:auto 0 auto 4px;border-left:0;border-radius:50%;background:var(--card2);align-self:center}
+html.v2 .ag-wa{color:var(--ok)}
+html.v2 .rota-btn{align-self:center;width:auto;min-width:0;height:40px;margin:0 8px 0 6px;padding:0 14px;border-left:0;border-radius:999px;background:var(--card2);color:var(--ink)}
+html.v2 .rota-btn.conferir{background:var(--primary);color:var(--onPrimary)}
+html.v2 .rota-row.feito .rota-btn{background:var(--okSoft);color:var(--ok)}
+html.v2 .cg b{font-family:var(--fDisplay);font-weight:800;color:var(--primary);letter-spacing:-.03em}
+html.v2 .ag-gt{color:var(--soft);font-weight:600;font-size:13px;margin-top:6px}
+/* cartão da próxima parada (estilo pedido de corrida) */
+.prox-card{display:none}
+html.v2 .prox-card{display:block;background:var(--card2);border-radius:22px;padding:16px 16px 14px;margin:0 0 14px;box-shadow:0 14px 34px rgba(0,0,0,.35)}
+.prox-tag{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;color:var(--primary)}
+.prox-tag .pn{width:24px;height:24px;font-size:12.5px}
+.prox-main{display:block;width:100%;padding:8px 0 14px;border:0;background:none;color:var(--ink);text-align:left}
+.prox-nome{display:block;font:700 24px/1.15 var(--fDisplay);letter-spacing:-.035em}
+.prox-end{display:block;margin-top:4px;font-size:15px;color:var(--soft)}
+.prox-pecas{display:block;margin-top:6px;font-size:14.5px;font-weight:600}
+.prox-acoes{display:flex;gap:10px;align-items:center}
+.prox-ir{flex:1;min-height:54px;font-size:16px}
+.prox-redondo{flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--card3);color:var(--ok)}
+html.v2 .card3{background:var(--card3)}
+/* Financeiro: o resultado do mês grande e pesado, verde ou vermelho */
+html.v2 .fin-res{font:800 46px/1.05 var(--fDisplay)!important;letter-spacing:-.05em;margin:6px 0 22px!important}
+html.v2 .fin-res.pos{color:var(--ok)!important}
+html.v2 .bar-track{height:10px;border-radius:999px;background:var(--card2)}
+html.v2 .bar-track i{height:10px;border-radius:999px}
+html.v2 .monthnav .iconbtn{border:0;background:var(--card2)}
+html.v2 .monthnav strong{font-weight:600;letter-spacing:-.02em}
+/* gavetas: sombra forte, como se estivessem por cima de verdade */
+html.v2 .dlg{background:var(--card);box-shadow:0 -18px 50px rgba(0,0,0,.6)}
+html.v2 .dlg::before{background:var(--card3)}
+html.v2 .toast{border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+html.v2 nav.tabs{background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top-color:var(--line)}
+html.v2 .fab{box-shadow:0 10px 28px rgba(252,184,0,.28),0 4px 12px rgba(0,0,0,.4)}
+
 /* ===== Movimento ===== */
 nav.tabs .in{position:relative}
 nav.tabs button{position:relative;z-index:1}

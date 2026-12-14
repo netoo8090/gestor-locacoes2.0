@@ -778,7 +778,7 @@ function rotaHoje(locs, hoje) {
   if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.</p>';
   else {
     h += '<button class="mapa-toggle" data-act="exibirMapa" role="switch" aria-checked="' + exibirMapa() + '"><span>' + ic('mapMarkerOutline', 18) + 'Exibir mapa</span><span class="sw" aria-hidden="true"></span></button>';
-    h += (exibirMapa() ? blocoMapaMini(planoRota(hoje)) : '') + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono" data-odo="feitos">' + feitos + '</b> de ' + total + ' feitos</div>';
+    h += (visualNovo() ? cartaoProxima(hoje) : '') + (exibirMapa() ? blocoMapaMini(planoRota(hoje)) : '') + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono" data-odo="feitos">' + feitos + '</b> de ' + total + ' feitos</div>';
     if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar</div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
     if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher</div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
   }
@@ -799,6 +799,21 @@ const RB_CAIXA = '-68.35,-9.6,-67.4,-10.35'; // região de Rio Branco, para a bu
 const LS_ROTA = LS_KEY + '-rota';
 let mapaSel = null, mapaCam = 'seguir', marcandoId = null;
 const LS_MAPA = LS_KEY + '-exibir-mapa';
+/* Visual novo (em teste): liga/desliga em Ajustes. A classe v2 no <html> troca cores, formas e fontes. */
+const LS_VISUAL = LS_KEY + '-visual';
+function visualNovo() { try { return localStorage.getItem(LS_VISUAL) === '1'; } catch (e) { return false; } }
+/** Cartão grande da próxima parada (visual novo): quem, onde, o que levar e o botão para ir. */
+function cartaoProxima(hoje) {
+  const pl = planoRota(hoje), p = pl.prox; if (!p) return '';
+  const l = p.l, ent = p.tipo === 'e', pecas = pecasTxt(pecasDe([l])) || itensResumo(l.itens);
+  const pend = pendenteDe(l);
+  return '<section class="prox-card" aria-label="Próxima parada"><div class="prox-tag">' + (p.num ? '<span class="pn ' + p.tipo + '">' + p.num + '</span>' : '') + 'Próxima parada · ' + (ent ? 'entregar' : 'recolher') + '</div>' +
+    '<button class="prox-main" data-act="abrirLoc" data-id="' + esc(l.id) + '"><span class="prox-nome">' + esc(l.cliente_nome) + '</span>' +
+    '<span class="prox-end">' + esc(p.end || 'Sem endereço cadastrado') + '</span>' +
+    '<span class="prox-pecas">' + esc(pecas) + (pend > 0 ? ' · <span class="c-danger">falta ' + money(pend) + '</span>' : '') + '</span></button>' +
+    '<div class="prox-acoes">' + (p.end ? '<a class="btn btn-primary prox-ir" target="_blank" rel="noopener" href="' + esc(urlIrAte(p)) + '">' + ic('navigation', 20) + 'Ir até lá</a>' : '') +
+    (l.cliente_telefone ? '<a class="prox-redondo" target="_blank" rel="noopener" data-act="waRota" data-id="' + esc(l.id) + '" data-tipo="' + (ent ? 'ent' : 'rec') + '" href="' + esc(waLink(l.cliente_telefone, msgRota(l, ent ? 'ent' : 'rec', false))) + '" aria-label="Avisar ' + esc(l.cliente_nome) + ' no WhatsApp">' + ic('whatsapp', 24) + '</a>' : '') + '</div></section>';
+}
 function exibirMapa() { try { return localStorage.getItem(LS_MAPA) !== '0'; } catch (e) { return true; } }
 function cfgCasa() { const c = S.config.find((x) => x.id === 'casa') || {}; return { endereco: (c.endereco || '').trim() || CASA_PADRAO }; }
 function chaveGeo(end) { return norm(end).replace(/[.\/#$\[\]~*]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -1079,7 +1094,8 @@ VIEWS.backup = function (p) {
     '<label class="field" style="margin-top:12px"><span>Endereço</span><input class="input" data-f="casa" value="' + esc(p.fs.casa) + '"></label>' +
     '<p class="help" style="margin:0 0 10px">' + (gCasa === 'nao' ? 'Não achei esse endereço no mapa. Toque em Marcar no mapa.' : gCasa ? (gCasa.manual ? 'Marcado no mapa por você.' : gCasa.aprox === 'bairro' ? 'Achei só o bairro. Confira em Marcar no mapa.' : gCasa.aprox ? 'Achei a rua, mas não o número. Confira em Marcar no mapa.' : 'Achado no mapa.') : 'Procurando no mapa…') + '</p>' +
     '<div class="stack">' + btn('Salvar endereço', 'salvarCasa', { cls: 'btn-outline btn-block' }) + btn('Marcar no mapa', 'marcarNoMapa', { cls: 'btn-ghost', icon: 'crosshairsGps' }).replace('data-act="marcarNoMapa"', 'data-act="marcarNoMapa" data-id="casa"') + '</div></div></section>';
-  const h = conta + casaH + '<section class="section"><h2 class="sec">Numeração das locações</h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '</b>.</p>' +
+  const visH = '<section class="section"><h2 class="sec">Aparência</h2><div class="card"><button class="mapa-toggle" data-act="visualNovo" role="switch" aria-checked="' + visualNovo() + '" style="margin:0"><span>Visual novo (teste)</span><span class="sw" aria-hidden="true"></span></button><p class="help" style="margin:6px 0 0">Cores, formas e fontes novas, com o cartão da próxima parada no Início. Desligue para voltar ao visual de sempre.</p></div></section>';
+  const h = conta + visH + casaH + '<section class="section"><h2 class="sec">Numeração das locações</h2><div class="card"><p style="margin:0 0 4px;font-size:14.5px">Toda locação ganha um número quando é criada, e o recibo usa o mesmo. A próxima será a <b class="mono">' + numTxt({ numero: prox }) + '</b>.</p>' +
     '<label class="field" style="margin-top:12px"><span>Começar a contagem em</span><input class="input mono" data-f="inicio" inputmode="numeric" value="' + esc(p.fs.inicio) + '"></label>' +
     '<p class="erro" id="f-erro" role="alert"></p>' + btn('Renumerar todas as locações', 'renumerar', { cls: 'btn-outline btn-block', icon: 'pound' }) +
     '<p class="help" style="margin:8px 0 0">As locações que já existem são numeradas de novo, em ordem de criação, a partir desse número.</p></div></section>' +
@@ -1649,7 +1665,7 @@ VIEWS.financeiro = function () {
   const barra = (lbl, v, cor) => '<div><div class="row-between" style="align-items:baseline;margin-bottom:6px"><span class="muted" style="font-weight:500;font-size:14px">' + lbl + '</span><span class="mono" style="font-size:16px" data-odo="fin:' + lbl + '">' + money(v) + '</span></div><div class="bar-track"><i style="width:' + (v / max * 100) + '%;background:' + cor + '"></i></div></div>';
   let h = '<div class="head"><h1 class="page">Financeiro</h1></div>' + fab('novaDespesa', 'Nova despesa');
   h += '<div class="monthnav"><button class="iconbtn" data-act="mesAnt" aria-label="Mês anterior">' + ic('chevronLeft', 24) + '</button><strong>' + mesLabel(mesRef) + (mesRef === mesRefAtual() ? ' (atual)' : '') + '</strong><button class="iconbtn" data-act="mesProx" aria-label="Próximo mês">' + ic('chevronRight', 24) + '</button></div>';
-  h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês</div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '"><span data-odo="fin:resultado">' + money(resultado) + '</span></div>' +
+  h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês</div><div class="mono fin-res' + (resultado < 0 ? ' neg' : resultado > 0 ? ' pos' : '') + '" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '"><span data-odo="fin:resultado">' + money(resultado) + '</span></div>' +
     '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Falta pagar', faltaMes, '#EF9F27') + barra('Despesas', gastos, 'var(--danger)') + '</div>' +
     porForma(pag) +
     '<p class="help" style="margin:12px 0 0">Falta pagar: o que os clientes ainda devem das locações com entrega neste mês.</p></div>';
@@ -1734,6 +1750,7 @@ const ACT = {
     const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y); ckNovo = null; ckOnda = false;
   },
   formaPag: (d) => { const fs = fsAtual(); fs.forma = fs.forma === d.v ? '' : d.v; document.querySelectorAll('[data-act="formaPag"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.forma))); },
+  visualNovo: () => { const on = !visualNovo(); try { localStorage.setItem(LS_VISUAL, on ? '1' : '0'); } catch (e) { /* ignora */ } document.documentElement.classList.toggle('v2', on); const y = window.scrollY; render(); window.scrollTo(0, y); toast(on ? 'Visual novo ligado' : 'Visual de sempre'); },
   exibirMapa: () => { try { localStorage.setItem(LS_MAPA, exibirMapa() ? '0' : '1'); } catch (e) { /* ignora */ } const y = window.scrollY; render(); window.scrollTo(0, y); },
   abrirMapa: () => { mapaSel = null; marcandoId = planoRota(hojeISO()).casaNao ? 'casa' : null; ir('mapaRota'); },
   mapaCam: (d) => { mapaCam = d.m; if (window.Mapa3D) Mapa3D.camera(mapaCam); document.querySelectorAll('[data-act="mapaCam"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mapaCam))); },
