@@ -363,12 +363,19 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 .dlg-btns{display:flex;flex-direction:column-reverse;gap:10px}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:12px;font-weight:600;font-size:14.5px;max-width:calc(100% - 40px);box-shadow:0 6px 24px rgba(0,0,0,.2)}
 @media (prefers-reduced-motion:no-preference){.dlg{animation:sobe .18s ease-out}@keyframes sobe{from{transform:translateY(12px);opacity:0}}}
+.mapa-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin:0 0 8px;padding:0 2px;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;font-size:14.5px}
+.mapa-toggle>span:first-child{display:inline-flex;align-items:center;gap:6px}
+.mapa-toggle .sw{position:relative;width:46px;height:28px;border-radius:14px;background:var(--line);transition:background .2s}
+.mapa-toggle .sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.mapa-toggle[aria-checked="true"] .sw{background:var(--primary)}
+.mapa-toggle[aria-checked="true"] .sw::after{transform:translateX(18px)}
+@media (prefers-reduced-motion:reduce){.mapa-toggle .sw,.mapa-toggle .sw::after{transition:none}}
 .mapa-mini{display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);margin:0 0 12px;text-align:left;color:inherit;font:inherit;cursor:pointer}
-.mapa-slot{position:relative;display:block;width:100%;height:190px;background:#1A1612}
+.mapa-slot{position:relative;display:block;width:100%;height:200px;background:#E3E2DE}
 .mapa-cheio{height:min(60vh,520px);border-radius:16px;overflow:hidden}
 .mapa3d-cv{display:block;width:100%;height:100%;touch-action:manipulation}
 .mapa-slot.marcando .mapa3d-cv{cursor:crosshair}
-.mapa3d-erro{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;color:#C2BCB1;font-size:14px}
+.mapa3d-erro{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;color:#6B6B68;font-size:14px}
 .mapa-aviso{display:flex;align-items:center;gap:6px;padding:8px 12px 0;font-size:13.5px;font-weight:600;color:var(--warn)}
 .mapa-aviso.info{color:var(--soft)}
 .mapa-mini-info{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:14px}
@@ -376,10 +383,10 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 .mapa-abrir{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--primaryInk);font-weight:600}
 .mapa-chips{margin-bottom:10px}
 .mapa-wrap{position:relative}
-.mapa-prox{position:absolute;top:10px;left:10px;right:10px;background:rgba(23,20,15,.92);border:1px solid #3A342B;border-radius:14px;padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:14px;color:#F1ECE2;line-height:1.3}
-.mapa-prox .ic{color:#5FD393}.mapa-prox b{color:#FAB602}
-.mapa-prox-sub{font-size:12px;color:#C2BCB1}
-.mapa-attr{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:#C2BCB1;background:rgba(23,20,15,.75);padding:1px 6px;border-radius:6px;pointer-events:none}
+.mapa-prox{position:absolute;top:10px;left:10px;right:10px;background:#FFFFFF;border-radius:14px;padding:9px 12px;display:flex;align-items:center;gap:10px;font-size:14px;color:#17140F;line-height:1.3;box-shadow:0 2px 10px rgba(0,0,0,.14)}
+.mapa-prox .ic{color:#13743F}.mapa-prox b{color:#8A5F00}
+.mapa-prox-sub{font-size:12px;color:#6B6B68}
+.mapa-attr{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:#55554F;background:rgba(255,255,255,.8);padding:1px 6px;border-radius:6px;pointer-events:none}
 .mapa-marcando{position:absolute;left:10px;right:10px;bottom:28px;background:#FAB602;color:#17140F;border-radius:12px;padding:8px 8px 8px 12px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center}
 .mapa-marcando .btn{min-height:36px;background:#17140F;color:#F1ECE2}
 .pn{flex:none;width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:14px}
@@ -454,7 +461,7 @@ try {
   const latDe = (y) => { const n = Math.PI - 2 * Math.PI * y; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
 
   /* ---------- Cores (as do app; convertidas para o 3D sair igual à logo) ---------- */
-  const AM = '#FAB602', AM2 = '#D99A00', BR = '#F3EEE6', VID = '#2B2A3A', ESCURO = '#17140F', CINZA = '#8A8378', FUNDO = '#1A1612';
+  const AM = '#FAB602', AM2 = '#D99A00', BR = '#F3EEE6', VID = '#2B2A3A', ESCURO = '#17140F', CINZA = '#8A8378', FUNDO = '#E3E2DE';
   let T = null;
   const col = (c) => new T.Color(c).convertSRGBToLinear();
   const MAT = {};
@@ -477,7 +484,7 @@ try {
   /* ---------- Estado ---------- */
   let R = null, S = null, C = null, cv = null, chao = null, din = null, falhou = false;
   let carro, ch, rodas, ESC, puffs = [], pi = 0, aneis = [];
-  let slot = null, opc = {}, dados = null, chaveCena = '', chaveChao = '', modoCam = 'geral', sel = null, marcando = false;
+  let slot = null, opc = {}, dados = null, chaveCena = '', chaveChao = '', modoCam = 'seguir', sel = null, marcando = false;
   let mundo = null, caminho = null, bandeiras = [], proxBand = null;
   let raf = 0, t0 = null, ult = 0, head = 0, prevP = null, prevV = 0, tilt = 0, emit = 0, quadro = 0, ro = null;
   const RR = 0.46, ESCALA_CARRO = 1.45, ESC_BAND = 1.3;
@@ -490,10 +497,10 @@ try {
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.outputEncoding = T.sRGBEncoding;
     S = new T.Scene(); S.background = new T.Color(FUNDO); S.fog = new T.Fog(col(FUNDO), 40, 80);
     C = new T.PerspectiveCamera(42, 1, 0.1, 400);
-    S.add(new T.HemisphereLight(col('#FFF6E6'), col('#3A3026'), 0.75));
-    const sol = new T.DirectionalLight(col('#FFF4E2'), 1.6); sol.position.set(-20, 32, 18); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024);
+    S.add(new T.HemisphereLight(col('#FFFFFF'), col('#B8B4AC'), 0.62));
+    const sol = new T.DirectionalLight(col('#FFFFFF'), 0.62); sol.position.set(-20, 32, 18); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024);
     Object.assign(sol.shadow.camera, { left: -60, right: 60, top: 55, bottom: -55, near: 1, far: 140 }); sol.shadow.bias = -0.0006; S.add(sol);
-    const borda = new T.Mesh(new T.PlaneGeometry(800, 800), mat('#1F1B16', { roughness: 1 })); borda.rotation.x = -Math.PI / 2; borda.position.y = -0.03; S.add(borda);
+    const borda = new T.Mesh(new T.PlaneGeometry(800, 800), mat('#E3E2DE', { roughness: 1 })); borda.rotation.x = -Math.PI / 2; borda.position.y = -0.03; S.add(borda);
     montarCarro(); montarFumaca();
     aneis = [0, 1].map(() => { const m = new T.Mesh(new T.RingGeometry(0.95, 1.2, 56), new T.MeshBasicMaterial({ color: col(AM), transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; S.add(m); return m; });
     cv.addEventListener('click', clique);
@@ -590,7 +597,7 @@ try {
   /* ---------- Chão no estilo do app: ruas, praças e rios de verdade (OpenStreetMap), desenhados do nosso jeito ---------- */
   let deco = null, semente = 7;
   const rnd = () => { semente = (semente * 16807) % 2147483647; return semente / 2147483647; };
-  const COR = { fundo: '#24201A', verde: '#24331F', agua: '#1E2B34', borda: '#1C1915', rua: '#3D362C', rua2: '#332D25', faixa: 'rgba(241,236,226,.35)' };
+  const COR = { fundo: '#E3E2DE', verde: '#CFE6C3', agua: '#AFD6EC', borda: '#C9C8C3', rua: '#FFFFFF', rua2: '#FFFFFF', nome: '#7E7E7A' };
   const LS_RUAS = 'gestor-locacoes-v2-ruas';
   const cacheRuas = {};
   function caixaLatLng(m) { return { s: latDe(m.y1), n: latDe(m.y0), w: lngDe(m.x0), e: lngDe(m.x1) }; }
@@ -633,21 +640,36 @@ try {
     const latC = latDe((m.y0 + m.y1) / 2), mpu = 40075016.686 * Math.cos(latC * Math.PI / 180), pxM = n / mpu; // pixels por metro
     const desenharRota = () => {
       if (!dados.rota || dados.rota.length < 2) return;
-      g.save(); g.strokeStyle = 'rgba(250,182,2,.55)'; g.lineWidth = Math.max(3, 9 * pxM); g.lineCap = 'round'; g.lineJoin = 'round';
-      g.setLineDash([g.lineWidth * 2, g.lineWidth * 2]); g.beginPath(); dados.rota.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.restore();
+      const w = Math.max(5, c.width / 260);
+      g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+      [['#B98400', w * 1.5], ['#FAB602', w]].forEach(([cor, lw]) => { g.strokeStyle = cor; g.lineWidth = lw; g.beginPath(); dados.rota.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); });
+      g.restore();
     };
     desenharRota(); tex.needsUpdate = true;
     const chave = chaveChao;
     buscarRuas(caixaLatLng(m)).then((d) => {
       if (chave !== chaveChao) return;
       desenharVias(g, d, px, pxM); desenharRota(); tex.needsUpdate = true;
-      montarDeco(d, px, n, pxM);
     }).catch(() => { if (chave === chaveChao) chaoPorAzulejos(g, tex, n, desenharRota, chave); });
+  }
+  /** Nome de cada rua escrito ao longo do trecho reto mais comprido dela, sem um nome por cima do outro. */
+  function nomesDeRua(g, ruas, px) {
+    const W = g.canvas.width, fs = Math.max(14, Math.round(W / 105)), feitos = [], porNome = {};
+    ruas.forEach((r) => { const nome = r.v.t.name; if (!nome) return; for (let i = 1; i < r.v.g.length; i++) { const [x1, y1] = px(r.v.g[i - 1][0], r.v.g[i - 1][1]), [x2, y2] = px(r.v.g[i][0], r.v.g[i][1]), l = Math.hypot(x2 - x1, y2 - y1); if (!porNome[nome] || l > porNome[nome].l) porNome[nome] = { l: l, x1: x1, y1: y1, x2: x2, y2: y2, w: r.w }; } });
+    g.save(); g.font = '600 ' + fs + 'px "DM Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    Object.keys(porNome).sort((a, b) => porNome[b].l - porNome[a].l).forEach((nome) => {
+      const s2 = porNome[nome], tw = g.measureText(nome).width; if (s2.l < tw * 1.15) return;
+      const cx = (s2.x1 + s2.x2) / 2, cy = (s2.y1 + s2.y2) / 2, r = Math.max(tw, fs) / 2 + fs;
+      if (feitos.some((f) => Math.hypot(f[0] - cx, f[1] - cy) < f[2] + r)) return; feitos.push([cx, cy, r]);
+      let ang = Math.atan2(s2.y2 - s2.y1, s2.x2 - s2.x1); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+      g.translate(cx, cy); g.rotate(ang); g.strokeStyle = '#FFFFFF'; g.lineWidth = fs * 0.35; g.strokeText(nome, 0, 0); g.fillStyle = COR.nome; g.fillText(nome, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0);
+    });
+    g.restore();
   }
   /** Ruas mais largas que na vida real, para aparecerem bem no 3D (como na demonstração). */
   function largRua(h, pxM, W) {
     const t = h.replace('_link', ''), maior = /^(motorway|trunk|primary|secondary|tertiary)$/.test(t), real = (LARG_RUA[t] || 9) * pxM * 1.8;
-    return Math.max(real, W / (maior ? 135 : t === 'service' || t === 'living_street' ? 330 : 230));
+    return Math.max(real, W / (maior ? 150 : t === 'service' || t === 'living_street' ? 380 : 250));
   }
   function caminhoDe(g, pts, px, fechar) { g.beginPath(); pts.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); if (fechar) g.closePath(); }
   function desenharVias(g, d, px, pxM) {
@@ -656,9 +678,9 @@ try {
     d.vias.forEach((v) => { if (classeVia(v.t) === 'rio') { g.strokeStyle = COR.agua; g.lineWidth = Math.max(3, (v.t.waterway === 'river' ? 40 : 10) * pxM); caminhoDe(g, v.g, px); g.stroke(); } });
     const ruas = d.vias.filter((v) => v.t.highway).map((v) => ({ v: v, w: largRua(v.t.highway, pxM, g.canvas.width), maior: /^(motorway|trunk|primary|secondary|tertiary)/.test(v.t.highway) }));
     ruas.sort((a, b) => a.w - b.w);
-    ruas.forEach((r) => { g.strokeStyle = COR.borda; g.lineWidth = r.w * 1.18 + 1.5; caminhoDe(g, r.v.g, px); g.stroke(); });
-    ruas.forEach((r) => { g.strokeStyle = r.maior ? COR.rua : COR.rua2; g.lineWidth = Math.max(1.6, r.w); caminhoDe(g, r.v.g, px); g.stroke(); });
-    g.save(); g.strokeStyle = COR.faixa; ruas.filter((r) => r.maior).forEach((r) => { g.lineWidth = Math.max(0.8, r.w * 0.07); g.setLineDash([r.w * 0.45, r.w * 0.45]); caminhoDe(g, r.v.g, px); g.stroke(); }); g.restore();
+    ruas.forEach((r) => { g.strokeStyle = COR.borda; g.lineWidth = r.w + Math.max(2, r.w * 0.22); caminhoDe(g, r.v.g, px); g.stroke(); });
+    ruas.forEach((r) => { g.strokeStyle = COR.rua; g.lineWidth = Math.max(1.6, r.w); caminhoDe(g, r.v.g, px); g.stroke(); });
+    nomesDeRua(g, ruas, px);
   }
   /** Prédios de verdade onde o OpenStreetMap tem; onde não tem, casinhas e árvores nas quadras vazias, como na demonstração. */
   function montarDeco(d, px, n, pxM) {
@@ -757,9 +779,14 @@ try {
     }
     Promise.all(pend).then((r) => {
       if (chave !== chaveChao || !r.some(Boolean)) return;
-      try { escurecer(bg, base.width, base.height); } catch (e) { return; }
+      try { clarear(bg, base.width, base.height); } catch (e) { return; }
       g.drawImage(base, 0, 0); desenharRota(); tex.needsUpdate = true;
     });
+  }
+  function clarear(g, w, h) {
+    const im = g.getImageData(0, 0, w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const L = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; for (let k = 0; k < 3; k++) d[i + k] = d[i + k] * 0.45 + L * 0.55; d[i + 3] = 255; }
+    g.putImageData(im, 0, 0);
   }
   function escurecer(g, w, h) {
     const im = g.getImageData(0, 0, w, h), d = im.data;
@@ -860,7 +887,7 @@ try {
     };
     let d = 16; while (d < 400 && !cabe(d)) d *= 1.06;
     camPos.x = cx; camPos.y = d * dy; camPos.z = cz + d * dz; camAlvo.x = cx; camAlvo.y = 0; camAlvo.z = cz;
-    S.fog.near = d * 1.2; S.fog.far = d * 2.6;
+    S.fog.near = d * 1.3; S.fog.far = d * 3;
     if (pular) { C.position.set(camPos.x, camPos.y, camPos.z); C.userData.alvo = { x: cx, y: 0, z: cz }; C.lookAt(cx, 0, cz); }
     else { C.position.set(camPos.x, camPos.y, camPos.z); C.lookAt(cx, 0, cz); }
   }
@@ -921,7 +948,7 @@ try {
     const fr = (ts * 0.0011) % 1;
     aneis.forEach((a, j) => { if (!proxBand) { a.material.opacity = 0; return; } const f = (fr + j * 0.5) % 1; a.position.set(proxBand.position.x, 0.09, proxBand.position.z); a.scale.setScalar(1 + f * 2.4); a.material.opacity = 0.85 * (1 - f); });
     let px = camPos.x, py = camPos.y, pz = camPos.z, ax = camAlvo.x, ay = camAlvo.y, az = camAlvo.z;
-    if (modoCam === 'seguir' && !mini) { const fx = Math.cos(head), fz = Math.sin(head), q = carro.position; px = q.x - fx * 14; py = 10; pz = q.z - fz * 14; ax = q.x + fx * 6; ay = 0; az = q.z + fz * 6; }
+    if (modoCam === 'seguir' || mini) { const fx = Math.cos(head), fz = Math.sin(head), q = carro.position, lj = mini ? 1.25 : 1; px = q.x - fx * 15 * lj; py = 21 * lj; pz = q.z - fz * 15 * lj; ax = q.x + fx * 9; ay = 0; az = q.z + fz * 9; }
     const k = 1 - Math.exp(-dt * 2.5);
     C.position.x += (px - C.position.x) * k; C.position.y += (py - C.position.y) * k; C.position.z += (pz - C.position.z) * k;
     C.userData.alvo = C.userData.alvo || { x: ax, y: ay, z: az }; const al = C.userData.alvo; al.x += (ax - al.x) * k; al.y += (ay - al.y) * k; al.z += (az - al.z) * k; C.lookAt(al.x, al.y, al.z);
@@ -1875,7 +1902,8 @@ function rotaHoje(locs, hoje) {
   let h = '<section class="rota" aria-label="Rota de hoje"><div class="rota-head"><h2 class="rota-tit">Rota de hoje<\/h2><span class="muted">' + SEMANA_EXT[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()] + '<\/span><\/div>';
   if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.<\/p>';
   else {
-    h += blocoMapaMini(planoRota(hoje)) + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '<\/b> de ' + total + ' feitos<\/div>';
+    h += '<button class="mapa-toggle" data-act="exibirMapa" role="switch" aria-checked="' + exibirMapa() + '"><span>' + ic('mapMarkerOutline', 18) + 'Exibir mapa<\/span><span class="sw" aria-hidden="true"><\/span><\/button>';
+    h += (exibirMapa() ? blocoMapaMini(planoRota(hoje)) : '') + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '<\/b> de ' + total + ' feitos<\/div>';
     if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar<\/div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
     if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher<\/div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
   }
@@ -1894,7 +1922,9 @@ const RB_CENTRO = { lat: -9.9747, lng: -67.8100 };
 const GEO_V = 3; // versão da busca: resultados "não achei" de versões antigas são buscados de novo
 const RB_CAIXA = '-68.35,-9.6,-67.4,-10.35'; // região de Rio Branco, para a busca não achar rua com o mesmo nome em outra cidade
 const LS_ROTA = LS_KEY + '-rota';
-let mapaSel = null, mapaCam = 'geral', marcandoId = null;
+let mapaSel = null, mapaCam = 'seguir', marcandoId = null;
+const LS_MAPA = LS_KEY + '-exibir-mapa';
+function exibirMapa() { try { return localStorage.getItem(LS_MAPA) !== '0'; } catch (e) { return true; } }
 function cfgCasa() { const c = S.config.find((x) => x.id === 'casa') || {}; return { endereco: (c.endereco || '').trim() || CASA_PADRAO }; }
 function chaveGeo(end) { return norm(end).replace(/[.\/#$\[\]~*]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function geoDe(end) {
@@ -2114,7 +2144,7 @@ function montarMapa() {
   const pl = planoRota(hojeISO()), d = dadosMapa(pl);
   if (!d) return;
   const cheio = el.dataset.mapa === 'cheio';
-  Mapa3D.marcar(cheio && !!marcandoId); Mapa3D.camera(cheio ? mapaCam : 'geral'); Mapa3D.selecionar(cheio ? mapaSel : null);
+  Mapa3D.marcar(cheio && !!marcandoId); Mapa3D.camera(cheio ? mapaCam : 'seguir'); Mapa3D.selecionar(cheio ? mapaSel : null);
   Mapa3D.montar(el, d, { modo: cheio ? 'cheio' : 'mini', aoTocar: cheio ? (id) => ACT.mapaSel({ id: id || '' }) : null, aoMarcar: cheio ? marcarAqui : null });
 }
 function marcarAqui(lat, lng) {
@@ -2214,7 +2244,7 @@ VIEWS.inicio = function () {
 VIEWS.mapaRota = function () {
   const pl = planoRota(hojeISO());
   const chip = (m, t) => '<button class="chip" data-act="mapaCam" data-m="' + m + '" aria-pressed="' + (mapaCam === m) + '">' + t + '<\/button>';
-  let h = '<div class="chips mapa-chips" role="group" aria-label="Câmera do mapa">' + chip('geral', 'Visão geral') + chip('seguir', 'Seguir picape') + '<\/div>';
+  let h = '<div class="chips mapa-chips" role="group" aria-label="Câmera do mapa">' + chip('seguir', 'Seguir picape') + chip('geral', 'Visão geral') + '<\/div>';
   const alvo = marcandoId && (marcandoId === 'casa' ? 'sua casa' : ((pl.paradas.find((p) => p.id === marcandoId) || {}).nome || ''));
   h += '<div class="mapa-wrap"><div class="mapa-slot mapa-cheio" data-mapa="cheio">' + (pl.casa || pl.casaNao ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…<\/span>') + '<\/div>' +
     (pl.casaNao && !marcandoId ? '<div class="mapa-marcando">' + ic('alertCircleOutline', 20) + '<span class="grow">Não achei sua casa no mapa<\/span><button class="btn btn-sm" data-act="marcarNoMapa" data-id="casa">Marcar<\/button><\/div>' : '') +
@@ -2817,6 +2847,7 @@ const ACT = {
     const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
   },
   formaPag: (d) => { const fs = fsAtual(); fs.forma = fs.forma === d.v ? '' : d.v; document.querySelectorAll('[data-act="formaPag"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.forma))); },
+  exibirMapa: () => { try { localStorage.setItem(LS_MAPA, exibirMapa() ? '0' : '1'); } catch (e) { /* ignora */ } const y = window.scrollY; render(); window.scrollTo(0, y); },
   abrirMapa: () => { mapaSel = null; marcandoId = planoRota(hojeISO()).casaNao ? 'casa' : null; ir('mapaRota'); },
   mapaCam: (d) => { mapaCam = d.m; if (window.Mapa3D) Mapa3D.camera(mapaCam); document.querySelectorAll('[data-act="mapaCam"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mapaCam))); },
   mapaSel: (d) => {

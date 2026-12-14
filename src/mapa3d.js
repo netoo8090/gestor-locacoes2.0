@@ -22,7 +22,7 @@
   const latDe = (y) => { const n = Math.PI - 2 * Math.PI * y; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
 
   /* ---------- Cores (as do app; convertidas para o 3D sair igual à logo) ---------- */
-  const AM = '#FAB602', AM2 = '#D99A00', BR = '#F3EEE6', VID = '#2B2A3A', ESCURO = '#17140F', CINZA = '#8A8378', FUNDO = '#1A1612';
+  const AM = '#FAB602', AM2 = '#D99A00', BR = '#F3EEE6', VID = '#2B2A3A', ESCURO = '#17140F', CINZA = '#8A8378', FUNDO = '#E3E2DE';
   let T = null;
   const col = (c) => new T.Color(c).convertSRGBToLinear();
   const MAT = {};
@@ -45,7 +45,7 @@
   /* ---------- Estado ---------- */
   let R = null, S = null, C = null, cv = null, chao = null, din = null, falhou = false;
   let carro, ch, rodas, ESC, puffs = [], pi = 0, aneis = [];
-  let slot = null, opc = {}, dados = null, chaveCena = '', chaveChao = '', modoCam = 'geral', sel = null, marcando = false;
+  let slot = null, opc = {}, dados = null, chaveCena = '', chaveChao = '', modoCam = 'seguir', sel = null, marcando = false;
   let mundo = null, caminho = null, bandeiras = [], proxBand = null;
   let raf = 0, t0 = null, ult = 0, head = 0, prevP = null, prevV = 0, tilt = 0, emit = 0, quadro = 0, ro = null;
   const RR = 0.46, ESCALA_CARRO = 1.45, ESC_BAND = 1.3;
@@ -58,10 +58,10 @@
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.outputEncoding = T.sRGBEncoding;
     S = new T.Scene(); S.background = new T.Color(FUNDO); S.fog = new T.Fog(col(FUNDO), 40, 80);
     C = new T.PerspectiveCamera(42, 1, 0.1, 400);
-    S.add(new T.HemisphereLight(col('#FFF6E6'), col('#3A3026'), 0.75));
-    const sol = new T.DirectionalLight(col('#FFF4E2'), 1.6); sol.position.set(-20, 32, 18); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024);
+    S.add(new T.HemisphereLight(col('#FFFFFF'), col('#B8B4AC'), 0.62));
+    const sol = new T.DirectionalLight(col('#FFFFFF'), 0.62); sol.position.set(-20, 32, 18); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024);
     Object.assign(sol.shadow.camera, { left: -60, right: 60, top: 55, bottom: -55, near: 1, far: 140 }); sol.shadow.bias = -0.0006; S.add(sol);
-    const borda = new T.Mesh(new T.PlaneGeometry(800, 800), mat('#1F1B16', { roughness: 1 })); borda.rotation.x = -Math.PI / 2; borda.position.y = -0.03; S.add(borda);
+    const borda = new T.Mesh(new T.PlaneGeometry(800, 800), mat('#E3E2DE', { roughness: 1 })); borda.rotation.x = -Math.PI / 2; borda.position.y = -0.03; S.add(borda);
     montarCarro(); montarFumaca();
     aneis = [0, 1].map(() => { const m = new T.Mesh(new T.RingGeometry(0.95, 1.2, 56), new T.MeshBasicMaterial({ color: col(AM), transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; S.add(m); return m; });
     cv.addEventListener('click', clique);
@@ -158,7 +158,7 @@
   /* ---------- Chão no estilo do app: ruas, praças e rios de verdade (OpenStreetMap), desenhados do nosso jeito ---------- */
   let deco = null, semente = 7;
   const rnd = () => { semente = (semente * 16807) % 2147483647; return semente / 2147483647; };
-  const COR = { fundo: '#24201A', verde: '#24331F', agua: '#1E2B34', borda: '#1C1915', rua: '#3D362C', rua2: '#332D25', faixa: 'rgba(241,236,226,.35)' };
+  const COR = { fundo: '#E3E2DE', verde: '#CFE6C3', agua: '#AFD6EC', borda: '#C9C8C3', rua: '#FFFFFF', rua2: '#FFFFFF', nome: '#7E7E7A' };
   const LS_RUAS = 'gestor-locacoes-v2-ruas';
   const cacheRuas = {};
   function caixaLatLng(m) { return { s: latDe(m.y1), n: latDe(m.y0), w: lngDe(m.x0), e: lngDe(m.x1) }; }
@@ -201,21 +201,36 @@
     const latC = latDe((m.y0 + m.y1) / 2), mpu = 40075016.686 * Math.cos(latC * Math.PI / 180), pxM = n / mpu; // pixels por metro
     const desenharRota = () => {
       if (!dados.rota || dados.rota.length < 2) return;
-      g.save(); g.strokeStyle = 'rgba(250,182,2,.55)'; g.lineWidth = Math.max(3, 9 * pxM); g.lineCap = 'round'; g.lineJoin = 'round';
-      g.setLineDash([g.lineWidth * 2, g.lineWidth * 2]); g.beginPath(); dados.rota.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.restore();
+      const w = Math.max(5, c.width / 260);
+      g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+      [['#B98400', w * 1.5], ['#FAB602', w]].forEach(([cor, lw]) => { g.strokeStyle = cor; g.lineWidth = lw; g.beginPath(); dados.rota.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); });
+      g.restore();
     };
     desenharRota(); tex.needsUpdate = true;
     const chave = chaveChao;
     buscarRuas(caixaLatLng(m)).then((d) => {
       if (chave !== chaveChao) return;
       desenharVias(g, d, px, pxM); desenharRota(); tex.needsUpdate = true;
-      montarDeco(d, px, n, pxM);
     }).catch(() => { if (chave === chaveChao) chaoPorAzulejos(g, tex, n, desenharRota, chave); });
+  }
+  /** Nome de cada rua escrito ao longo do trecho reto mais comprido dela, sem um nome por cima do outro. */
+  function nomesDeRua(g, ruas, px) {
+    const W = g.canvas.width, fs = Math.max(14, Math.round(W / 105)), feitos = [], porNome = {};
+    ruas.forEach((r) => { const nome = r.v.t.name; if (!nome) return; for (let i = 1; i < r.v.g.length; i++) { const [x1, y1] = px(r.v.g[i - 1][0], r.v.g[i - 1][1]), [x2, y2] = px(r.v.g[i][0], r.v.g[i][1]), l = Math.hypot(x2 - x1, y2 - y1); if (!porNome[nome] || l > porNome[nome].l) porNome[nome] = { l: l, x1: x1, y1: y1, x2: x2, y2: y2, w: r.w }; } });
+    g.save(); g.font = '600 ' + fs + 'px "DM Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    Object.keys(porNome).sort((a, b) => porNome[b].l - porNome[a].l).forEach((nome) => {
+      const s2 = porNome[nome], tw = g.measureText(nome).width; if (s2.l < tw * 1.15) return;
+      const cx = (s2.x1 + s2.x2) / 2, cy = (s2.y1 + s2.y2) / 2, r = Math.max(tw, fs) / 2 + fs;
+      if (feitos.some((f) => Math.hypot(f[0] - cx, f[1] - cy) < f[2] + r)) return; feitos.push([cx, cy, r]);
+      let ang = Math.atan2(s2.y2 - s2.y1, s2.x2 - s2.x1); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+      g.translate(cx, cy); g.rotate(ang); g.strokeStyle = '#FFFFFF'; g.lineWidth = fs * 0.35; g.strokeText(nome, 0, 0); g.fillStyle = COR.nome; g.fillText(nome, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0);
+    });
+    g.restore();
   }
   /** Ruas mais largas que na vida real, para aparecerem bem no 3D (como na demonstração). */
   function largRua(h, pxM, W) {
     const t = h.replace('_link', ''), maior = /^(motorway|trunk|primary|secondary|tertiary)$/.test(t), real = (LARG_RUA[t] || 9) * pxM * 1.8;
-    return Math.max(real, W / (maior ? 135 : t === 'service' || t === 'living_street' ? 330 : 230));
+    return Math.max(real, W / (maior ? 150 : t === 'service' || t === 'living_street' ? 380 : 250));
   }
   function caminhoDe(g, pts, px, fechar) { g.beginPath(); pts.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); if (fechar) g.closePath(); }
   function desenharVias(g, d, px, pxM) {
@@ -224,9 +239,9 @@
     d.vias.forEach((v) => { if (classeVia(v.t) === 'rio') { g.strokeStyle = COR.agua; g.lineWidth = Math.max(3, (v.t.waterway === 'river' ? 40 : 10) * pxM); caminhoDe(g, v.g, px); g.stroke(); } });
     const ruas = d.vias.filter((v) => v.t.highway).map((v) => ({ v: v, w: largRua(v.t.highway, pxM, g.canvas.width), maior: /^(motorway|trunk|primary|secondary|tertiary)/.test(v.t.highway) }));
     ruas.sort((a, b) => a.w - b.w);
-    ruas.forEach((r) => { g.strokeStyle = COR.borda; g.lineWidth = r.w * 1.18 + 1.5; caminhoDe(g, r.v.g, px); g.stroke(); });
-    ruas.forEach((r) => { g.strokeStyle = r.maior ? COR.rua : COR.rua2; g.lineWidth = Math.max(1.6, r.w); caminhoDe(g, r.v.g, px); g.stroke(); });
-    g.save(); g.strokeStyle = COR.faixa; ruas.filter((r) => r.maior).forEach((r) => { g.lineWidth = Math.max(0.8, r.w * 0.07); g.setLineDash([r.w * 0.45, r.w * 0.45]); caminhoDe(g, r.v.g, px); g.stroke(); }); g.restore();
+    ruas.forEach((r) => { g.strokeStyle = COR.borda; g.lineWidth = r.w + Math.max(2, r.w * 0.22); caminhoDe(g, r.v.g, px); g.stroke(); });
+    ruas.forEach((r) => { g.strokeStyle = COR.rua; g.lineWidth = Math.max(1.6, r.w); caminhoDe(g, r.v.g, px); g.stroke(); });
+    nomesDeRua(g, ruas, px);
   }
   /** Prédios de verdade onde o OpenStreetMap tem; onde não tem, casinhas e árvores nas quadras vazias, como na demonstração. */
   function montarDeco(d, px, n, pxM) {
@@ -325,9 +340,14 @@
     }
     Promise.all(pend).then((r) => {
       if (chave !== chaveChao || !r.some(Boolean)) return;
-      try { escurecer(bg, base.width, base.height); } catch (e) { return; }
+      try { clarear(bg, base.width, base.height); } catch (e) { return; }
       g.drawImage(base, 0, 0); desenharRota(); tex.needsUpdate = true;
     });
+  }
+  function clarear(g, w, h) {
+    const im = g.getImageData(0, 0, w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const L = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; for (let k = 0; k < 3; k++) d[i + k] = d[i + k] * 0.45 + L * 0.55; d[i + 3] = 255; }
+    g.putImageData(im, 0, 0);
   }
   function escurecer(g, w, h) {
     const im = g.getImageData(0, 0, w, h), d = im.data;
@@ -428,7 +448,7 @@
     };
     let d = 16; while (d < 400 && !cabe(d)) d *= 1.06;
     camPos.x = cx; camPos.y = d * dy; camPos.z = cz + d * dz; camAlvo.x = cx; camAlvo.y = 0; camAlvo.z = cz;
-    S.fog.near = d * 1.2; S.fog.far = d * 2.6;
+    S.fog.near = d * 1.3; S.fog.far = d * 3;
     if (pular) { C.position.set(camPos.x, camPos.y, camPos.z); C.userData.alvo = { x: cx, y: 0, z: cz }; C.lookAt(cx, 0, cz); }
     else { C.position.set(camPos.x, camPos.y, camPos.z); C.lookAt(cx, 0, cz); }
   }
@@ -489,7 +509,7 @@
     const fr = (ts * 0.0011) % 1;
     aneis.forEach((a, j) => { if (!proxBand) { a.material.opacity = 0; return; } const f = (fr + j * 0.5) % 1; a.position.set(proxBand.position.x, 0.09, proxBand.position.z); a.scale.setScalar(1 + f * 2.4); a.material.opacity = 0.85 * (1 - f); });
     let px = camPos.x, py = camPos.y, pz = camPos.z, ax = camAlvo.x, ay = camAlvo.y, az = camAlvo.z;
-    if (modoCam === 'seguir' && !mini) { const fx = Math.cos(head), fz = Math.sin(head), q = carro.position; px = q.x - fx * 14; py = 10; pz = q.z - fz * 14; ax = q.x + fx * 6; ay = 0; az = q.z + fz * 6; }
+    if (modoCam === 'seguir' || mini) { const fx = Math.cos(head), fz = Math.sin(head), q = carro.position, lj = mini ? 1.25 : 1; px = q.x - fx * 15 * lj; py = 21 * lj; pz = q.z - fz * 15 * lj; ax = q.x + fx * 9; ay = 0; az = q.z + fz * 9; }
     const k = 1 - Math.exp(-dt * 2.5);
     C.position.x += (px - C.position.x) * k; C.position.y += (py - C.position.y) * k; C.position.z += (pz - C.position.z) * k;
     C.userData.alvo = C.userData.alvo || { x: ax, y: ay, z: az }; const al = C.userData.alvo; al.x += (ax - al.x) * k; al.y += (ay - al.y) * k; al.z += (az - al.z) * k; C.lookAt(al.x, al.y, al.z);

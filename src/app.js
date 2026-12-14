@@ -764,7 +764,8 @@ function rotaHoje(locs, hoje) {
   let h = '<section class="rota" aria-label="Rota de hoje"><div class="rota-head"><h2 class="rota-tit">Rota de hoje</h2><span class="muted">' + SEMANA_EXT[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()] + '</span></div>';
   if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.</p>';
   else {
-    h += blocoMapaMini(planoRota(hoje)) + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '</b> de ' + total + ' feitos</div>';
+    h += '<button class="mapa-toggle" data-act="exibirMapa" role="switch" aria-checked="' + exibirMapa() + '"><span>' + ic('mapMarkerOutline', 18) + 'Exibir mapa</span><span class="sw" aria-hidden="true"></span></button>';
+    h += (exibirMapa() ? blocoMapaMini(planoRota(hoje)) : '') + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '</b> de ' + total + ' feitos</div>';
     if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar</div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
     if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher</div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
   }
@@ -783,7 +784,9 @@ const RB_CENTRO = { lat: -9.9747, lng: -67.8100 };
 const GEO_V = 3; // versão da busca: resultados "não achei" de versões antigas são buscados de novo
 const RB_CAIXA = '-68.35,-9.6,-67.4,-10.35'; // região de Rio Branco, para a busca não achar rua com o mesmo nome em outra cidade
 const LS_ROTA = LS_KEY + '-rota';
-let mapaSel = null, mapaCam = 'geral', marcandoId = null;
+let mapaSel = null, mapaCam = 'seguir', marcandoId = null;
+const LS_MAPA = LS_KEY + '-exibir-mapa';
+function exibirMapa() { try { return localStorage.getItem(LS_MAPA) !== '0'; } catch (e) { return true; } }
 function cfgCasa() { const c = S.config.find((x) => x.id === 'casa') || {}; return { endereco: (c.endereco || '').trim() || CASA_PADRAO }; }
 function chaveGeo(end) { return norm(end).replace(/[.\/#$\[\]~*]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function geoDe(end) {
@@ -1003,7 +1006,7 @@ function montarMapa() {
   const pl = planoRota(hojeISO()), d = dadosMapa(pl);
   if (!d) return;
   const cheio = el.dataset.mapa === 'cheio';
-  Mapa3D.marcar(cheio && !!marcandoId); Mapa3D.camera(cheio ? mapaCam : 'geral'); Mapa3D.selecionar(cheio ? mapaSel : null);
+  Mapa3D.marcar(cheio && !!marcandoId); Mapa3D.camera(cheio ? mapaCam : 'seguir'); Mapa3D.selecionar(cheio ? mapaSel : null);
   Mapa3D.montar(el, d, { modo: cheio ? 'cheio' : 'mini', aoTocar: cheio ? (id) => ACT.mapaSel({ id: id || '' }) : null, aoMarcar: cheio ? marcarAqui : null });
 }
 function marcarAqui(lat, lng) {
@@ -1103,7 +1106,7 @@ VIEWS.inicio = function () {
 VIEWS.mapaRota = function () {
   const pl = planoRota(hojeISO());
   const chip = (m, t) => '<button class="chip" data-act="mapaCam" data-m="' + m + '" aria-pressed="' + (mapaCam === m) + '">' + t + '</button>';
-  let h = '<div class="chips mapa-chips" role="group" aria-label="Câmera do mapa">' + chip('geral', 'Visão geral') + chip('seguir', 'Seguir picape') + '</div>';
+  let h = '<div class="chips mapa-chips" role="group" aria-label="Câmera do mapa">' + chip('seguir', 'Seguir picape') + chip('geral', 'Visão geral') + '</div>';
   const alvo = marcandoId && (marcandoId === 'casa' ? 'sua casa' : ((pl.paradas.find((p) => p.id === marcandoId) || {}).nome || ''));
   h += '<div class="mapa-wrap"><div class="mapa-slot mapa-cheio" data-mapa="cheio">' + (pl.casa || pl.casaNao ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…</span>') + '</div>' +
     (pl.casaNao && !marcandoId ? '<div class="mapa-marcando">' + ic('alertCircleOutline', 20) + '<span class="grow">Não achei sua casa no mapa</span><button class="btn btn-sm" data-act="marcarNoMapa" data-id="casa">Marcar</button></div>' : '') +
@@ -1706,6 +1709,7 @@ const ACT = {
     const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
   },
   formaPag: (d) => { const fs = fsAtual(); fs.forma = fs.forma === d.v ? '' : d.v; document.querySelectorAll('[data-act="formaPag"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.forma))); },
+  exibirMapa: () => { try { localStorage.setItem(LS_MAPA, exibirMapa() ? '0' : '1'); } catch (e) { /* ignora */ } const y = window.scrollY; render(); window.scrollTo(0, y); },
   abrirMapa: () => { mapaSel = null; marcandoId = planoRota(hojeISO()).casaNao ? 'casa' : null; ir('mapaRota'); },
   mapaCam: (d) => { mapaCam = d.m; if (window.Mapa3D) Mapa3D.camera(mapaCam); document.querySelectorAll('[data-act="mapaCam"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mapaCam))); },
   mapaSel: (d) => {
