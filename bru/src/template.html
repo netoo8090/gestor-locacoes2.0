@@ -261,6 +261,7 @@ nav.tabs .in{position:relative}
 @keyframes pulsa{0%{transform:scale(.85)}100%{transform:none}}
 .fab{position:fixed;z-index:6;right:max(16px,calc(50% - 224px));bottom:calc(76px + var(--safe-b));background:var(--wine);color:var(--cream);border-radius:28px;min-height:52px;padding:0 20px 0 16px;display:flex;align-items:center;gap:6px;font-weight:600;font-size:14.5px;box-shadow:var(--sh)}
 .fab i{font-size:20px}
+.bkdot{position:absolute;top:9px;right:9px;width:8px;height:8px;border-radius:50%;background:#B5303F;box-shadow:0 0 0 2px #EED2C9}
 .fab:active{background:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -599,7 +600,7 @@ function telaAgenda(){
   const previsto=lista.reduce((s,h)=>s+(Number(h.valor)||0),0);
   const temDados=db.horarios.length+db.clientes.length>0;
   const semBk=diasSemBackup();
-  const aviso=temDados&&semBk>=7?`<div class="banner"><i class="ti ti-cloud-upload" style="font-size:20px;color:var(--wine)" aria-hidden="true"></i><span>${semBk===Infinity?'Você ainda não fez nenhum backup.':`Seu último backup foi há ${semBk} dias.`}</span><button class="link" id="bkAgora">Salvar agora</button></div>`:'';
+  const bkAtrasado=temDados&&semBk>=7;
   const avisoIcone=!INSTALADO?`<div class="banner"><i class="ti ti-device-mobile" style="font-size:20px;color:var(--wine)" aria-hidden="true"></i><span>Use pelo ícone na tela inicial para não perder os dados.</span><button class="link" id="comoInstalar">Ver como</button></div>`:'';
   const ehHoje=st.dia===hoje();
   const pend=lista.filter(h=>h.status!=='concluido');
@@ -611,7 +612,7 @@ function telaAgenda(){
   main.innerHTML=`
     <div class="top">
       <svg class="logo" viewBox="0 0 565 470" role="img" aria-label="Bru brow designer"><use href="#logo"/></svg>
-      <button class="ibtn" id="ajustes" aria-label="Serviços e backup"><i class="ti ti-settings" aria-hidden="true"></i></button>
+      <button class="ibtn" id="ajustes" aria-label="${bkAtrasado?'Serviços e backup (backup atrasado)':'Serviços e backup'}" style="position:relative"><i class="ti ti-settings" aria-hidden="true"></i>${bkAtrasado?'<span class="bkdot" aria-hidden="true"></span>':''}</button>
     </div>
     <button class="title" id="abrirMes" aria-expanded="${st.mesAberto}" aria-label="${st.mesAberto?'Fechar o calendário do mês':'Abrir o calendário do mês'}">
       <h1 class="sc">${Cap(DIAS[d.getDay()])}, ${d.getDate()} de ${MESES[d.getMonth()]}</h1>
@@ -623,7 +624,7 @@ function telaAgenda(){
       <button class="arr" id="semProx" aria-label="Próxima semana"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
     </div>
     <div class="vermes"><button class="link" id="verMes"><i class="ti ti-calendar-month" aria-hidden="true"></i>Ver o mês inteiro</button>${st.dia!==hoje()?`<button class="link" id="irHoje">Voltar para hoje</button>`:''}</div>`}
-    ${avisoIcone}${aviso}
+    ${avisoIcone}
     ${lista.length?`<div class="bento">
       ${prox?`<div class="tile prox"><small>${ehHoje?'Próxima cliente':'Primeira cliente do dia'}</small>${ehHoje?`<span class="cd">${falta(prox.hora)}</span>`:''}
         <button class="pn" data-h="${prox.id}">${esc(nomeCliente(prox))} · <span class="num" style="font-weight:600">${esc(prox.hora)}</span></button>
@@ -669,7 +670,6 @@ function telaAgenda(){
   const ih=$('#irHoje');if(ih)ih.onclick=()=>{st.dia=hoje();telaAgenda();};
   $('#novoH').onclick=()=>formHorario({data:st.dia});
   $('#ajustes').onclick=folhaAjustes;
-  const bk=$('#bkAgora');if(bk)bk.onclick=fazerBackup;
   const ci=$('#comoInstalar');if(ci)ci.onclick=()=>{folhaAjustes();setTimeout(()=>{const a=document.getElementById('instalar');if(a)a.scrollIntoView({block:'center'});},60);};
   main.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>detalheHorario(b.dataset.h));
 }
