@@ -4,6 +4,13 @@
 (function () {
   'use strict';
   let carregando = null;
+  let pbfCarregando = null;
+  function carregarPbf() {
+    if (window.Pbf) return Promise.resolve();
+    if (pbfCarregando) return pbfCarregando;
+    pbfCarregando = new Promise((ok, falha) => { const s = document.createElement('script'); s.src = 'vendor/pbf.js'; s.async = true; s.onload = ok; s.onerror = () => { pbfCarregando = null; falha(new Error('pbf')); }; document.head.appendChild(s); });
+    return pbfCarregando;
+  }
   function carregarThree() {
     if (window.THREE) return Promise.resolve();
     if (carregando) return carregando;
@@ -170,6 +177,75 @@
     pts.push([dados.casa.lat, dados.casa.lng]); dados.paradas.forEach((p) => { if (p.lat != null) pts.push([p.lat, p.lng]); });
     return pts;
   }
+  /* ---------- OpenFreeMap: tiles vetoriais (esquema OpenMapTiles), grátis e sem chave ---------- */
+  let ofmUrl = null;
+  function urlOFM() {
+    if (ofmUrl) return Promise.resolve(ofmUrl);
+    return fetch('https://tiles.openfreemap.org/planet').then((r) => { if (!r.ok) throw new Error('ofm ' + r.status); return r.json(); })
+      .then((j) => { if (!j.tiles || !j.tiles[0]) throw new Error('ofm sem tiles'); ofmUrl = { url: j.tiles[0], max: Math.min(14, j.maxzoom || 14) }; return ofmUrl; });
+  }
+  function lerValor(pbf) {
+    let v = null; const fim = pbf.readVarint() + pbf.pos;
+    while (pbf.pos < fim) { const t = pbf.readVarint() >> 3; v = t === 1 ? pbf.readString() : t === 2 ? pbf.readFloat() : t === 3 ? pbf.readDouble() : t === 4 ? pbf.readVarint64() : t === 5 ? pbf.readVarint() : t === 6 ? pbf.readSVarint() : t === 7 ? pbf.readBoolean() : null; }
+    return v;
+  }
+  /** Lê um tile vetorial e devolve as camadas com as feições já em lat/lng. */
+  function lerTile(buf, z, tx, ty, quero) {
+    const pbf = new window.Pbf(buf), camadas = {};
+    pbf.readFields((tag, _, p) => {
+      if (tag !== 3) return;
+      const fimL = p.readVarint() + p.pos, l = { name: '', extent: 4096, keys: [], values: [], feats: [] };
+      p.readFields((t, l2, q) => { if (t === 1) l2.name = q.readString(); else if (t === 5) l2.extent = q.readVarint(); else if (t === 2) l2.feats.push(q.pos); else if (t === 3) l2.keys.push(q.readString()); else if (t === 4) l2.values.push(lerValor(q)); }, l, fimL);
+      if (quero.indexOf(l.name) < 0) return;
+      const n = Math.pow(2, z), lista = [];
+      l.feats.forEach((pos) => {
+        p.pos = pos; const fimF = p.readVarint() + p.pos, f = { tipo: 0, props: {}, geo: -1 };
+        p.readFields((t, f2, q) => {
+          if (t === 2) { const e = q.readVarint() + q.pos; while (q.pos < e) { const k = l.keys[q.readVarint()], v = l.values[q.readVarint()]; f2.props[k] = v; } }
+          else if (t === 3) f2.tipo = q.readVarint(); else if (t === 4) f2.geo = q.pos;
+        }, f, fimF);
+        if (f.geo < 0) return;
+        p.pos = f.geo; const fimG = p.readVarint() + p.pos; let cmd = 1, len = 0, x = 0, y = 0, linha = null; const linhas = [];
+        while (p.pos < fimG) {
+          if (len <= 0) { const c = p.readVarint(); cmd = c & 7; len = c >> 3; }
+          len--;
+          if (cmd === 1 || cmd === 2) { x += p.readSVarint(); y += p.readSVarint(); if (cmd === 1) { if (linha) linhas.push(linha); linha = []; } linha.push([latDe((ty + y / l.extent) / n), lngDe((tx + x / l.extent) / n)]); }
+          else if (cmd === 7 && linha && linha.length) linha.push(linha[0]);
+        }
+        if (linha) linhas.push(linha);
+        f.linhas = linhas; lista.push(f);
+      });
+      camadas[l.name] = lista;
+      p.pos = fimL; // volta para o fim da camada antes de ler a próxima
+    }, null);
+    return camadas;
+  }
+  const CLASSE_OFM = { motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary', tertiary: 'tertiary', minor: 'residential', service: 'service' };
+  /** Ruas, nomes, praças e rios da área do mapa, vindos da OpenFreeMap. */
+  function buscarRuasOFM(m) {
+    return Promise.all([urlOFM(), carregarPbf()]).then(([o]) => {
+      const qtd = (z) => (Math.floor(m.x1 * Math.pow(2, z)) - Math.floor(m.x0 * Math.pow(2, z)) + 1) * (Math.floor(m.y1 * Math.pow(2, z)) - Math.floor(m.y0 * Math.pow(2, z)) + 1);
+      let z = o.max; while (z > 12 && qtd(z) > 36) z--;
+      const n = Math.pow(2, z), pedidos = [];
+      for (let tx = Math.floor(m.x0 * n); tx <= Math.floor(m.x1 * n); tx++) for (let ty = Math.floor(m.y0 * n); ty <= Math.floor(m.y1 * n); ty++) {
+        pedidos.push(fetch(o.url.replace('{z}', z).replace('{x}', tx).replace('{y}', ty)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? lerTile(b, z, tx, ty, ['transportation', 'transportation_name', 'water', 'waterway', 'park', 'landcover']) : null), () => null));
+      }
+      return Promise.all(pedidos).then((tiles) => {
+        const vias = [];
+        tiles.forEach((c) => {
+          if (!c) return;
+          (c.park || []).forEach((f) => f.linhas.forEach((g) => vias.push({ t: { leisure: 'park' }, g: g })));
+          (c.landcover || []).forEach((f) => { if (/grass|wood|forest/.test(f.props.class || '')) f.linhas.forEach((g) => vias.push({ t: { landuse: 'grass' }, g: g })); });
+          (c.water || []).forEach((f) => f.linhas.forEach((g) => vias.push({ t: { natural: 'water' }, g: g })));
+          (c.waterway || []).forEach((f) => { if (/river|canal/.test(f.props.class || '')) f.linhas.forEach((g) => vias.push({ t: { waterway: 'river' }, g: g })); });
+          (c.transportation || []).forEach((f) => { const h = CLASSE_OFM[String(f.props.class || '').replace('_construction', '')]; if (h && f.tipo === 2) f.linhas.forEach((g) => vias.push({ t: { highway: h }, g: g })); });
+          (c.transportation_name || []).forEach((f) => { const h = CLASSE_OFM[f.props.class] || 'residential'; const nome = f.props['name:pt'] || f.props.name; if (nome && f.tipo === 2) f.linhas.forEach((g) => vias.push({ t: { highway: h, name: nome, rotulo: true }, g: g })); });
+        });
+        if (!vias.some((v) => v.t.highway && !v.t.rotulo)) throw new Error('ofm vazio');
+        return { vias: vias, predios: [] };
+      });
+    });
+  }
   /** Busca no OpenStreetMap (Overpass) as ruas perto da rota e as avenidas da área toda. Só guarda resposta boa. */
   function buscarRuas(b) {
     const pts = corredor(), k = [b.s, b.w, b.n, b.e].map((v) => v.toFixed(3)).join(',') + '|' + pts.length + '|' + pts.slice(0, 3).concat(pts.slice(-3)).map((p) => p.join(',')).join(';');
@@ -230,7 +306,12 @@
       desenharRota(); tex.needsUpdate = true;
     };
     redesenhar();
-    chaoPorAzulejos(c.width, c.height, n, chave, 'carto').catch(() => chaoPorAzulejos(c.width, c.height, n, chave, 'osm')).then((b) => { base = b; redesenhar(); }, () => null);
+    chaoPorAzulejos(c.width, c.height, n, chave).then((b) => { if (!vetor) { base = b; redesenhar(); } }, () => null);
+    let tentativas = 0;
+    const buscar = () => buscarRuasOFM(m).catch(() => buscarRuas(caixaLatLng(m)))
+      .then((d) => { vetor = d; base = null; redesenhar(); })
+      .catch(() => { if (++tentativas < 3 && chave === chaveChao) setTimeout(buscar, 15000 * tentativas); });
+    buscar();
   }
   /** Nome de cada rua escrito ao longo do trecho reto mais comprido dela, sem um nome por cima do outro. */
   function nomesDeRua(g, ruas, px) {
@@ -256,11 +337,12 @@
     g.lineCap = 'round'; g.lineJoin = 'round';
     d.vias.forEach((v) => { const k = classeVia(v.t); if (k === 'verde' || k === 'agua') { g.fillStyle = k === 'verde' ? COR.verde : COR.agua; caminhoDe(g, v.g, px, true); g.fill(); } });
     d.vias.forEach((v) => { if (classeVia(v.t) === 'rio') { g.strokeStyle = COR.agua; g.lineWidth = Math.max(3, (v.t.waterway === 'river' ? 40 : 10) * pxM); caminhoDe(g, v.g, px); g.stroke(); } });
-    const ruas = d.vias.filter((v) => v.t.highway).map((v) => ({ v: v, w: largRua(v.t.highway, pxM, g.canvas.width), maior: /^(motorway|trunk|primary|secondary|tertiary)/.test(v.t.highway) }));
+    const rotulos = d.vias.filter((v) => v.t.rotulo).map((v) => ({ v: v, w: largRua(v.t.highway, pxM, g.canvas.width) }));
+    const ruas = d.vias.filter((v) => v.t.highway && !v.t.rotulo).map((v) => ({ v: v, w: largRua(v.t.highway, pxM, g.canvas.width), maior: /^(motorway|trunk|primary|secondary|tertiary)/.test(v.t.highway) }));
     ruas.sort((a, b) => a.w - b.w);
     ruas.forEach((r) => { g.strokeStyle = COR.borda; g.lineWidth = r.w + Math.max(2, r.w * 0.22); caminhoDe(g, r.v.g, px); g.stroke(); });
     ruas.forEach((r) => { g.strokeStyle = COR.rua; g.lineWidth = Math.max(1.6, r.w); caminhoDe(g, r.v.g, px); g.stroke(); });
-    nomesDeRua(g, ruas, px);
+    nomesDeRua(g, ruas.filter((r) => r.v.t.name).concat(rotulos), px);
   }
   /** Prédios de verdade onde o OpenStreetMap tem; onde não tem, casinhas e árvores nas quadras vazias, como na demonstração. */
   function montarDeco(d, px, n, pxM) {
@@ -343,8 +425,8 @@
     }
   }
   /** Fundo: a imagem pronta do OpenStreetMap, bem clarinha, para nunca ficar vazio enquanto as ruas desenhadas não chegam. */
-  function chaoPorAzulejos(W, H, n0, chave, fonte) {
-    const m = mundo, carto = fonte === 'carto', lado = carto ? 512 : 256; // CARTO em alta resolução (@2x)
+  function chaoPorAzulejos(W, H, n0, chave) {
+    const m = mundo, lado = 256;
     const qtd = (z) => (Math.floor(m.x1 * Math.pow(2, z)) - Math.floor(m.x0 * Math.pow(2, z)) + 1) * (Math.floor(m.y1 * Math.pow(2, z)) - Math.floor(m.y0 * Math.pow(2, z)) + 1);
     let z = 18; while (z > 10 && (Math.pow(2, z) * lado > n0 * 1.25 || qtd(z) > 100)) z--; // no máximo ~100 pedaços de mapa
     const n = 256 * Math.pow(2, z), esc = n0 / n;
@@ -355,13 +437,13 @@
       pend.push(new Promise((ok) => {
         const im = new Image(); im.crossOrigin = 'anonymous';
         im.onload = () => { bg.drawImage(im, (tx * 256 - m.x0 * n) * esc, (ty * 256 - m.y0 * n) * esc, 256 * esc + 1, 256 * esc + 1); ok(true); }; im.onerror = () => ok(false);
-        im.src = carto ? 'https://' + 'abcd'[(tx + ty) % 4] + '.basemaps.cartocdn.com/light_all/' + z + '/' + tx + '/' + ty + '@2x.png' : 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png';
+        im.src = 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png';
       }));
     }
     return Promise.all(pend).then((r) => {
       if (chave !== chaveChao) throw new Error('mudou');
       if (r.filter(Boolean).length < r.length * 0.6) throw new Error('sem mapa');
-      if (!carto) clarear(bg, W, H); return base;
+      clarear(bg, W, H); return base;
     });
   }
   function clarear(g, w, h) {

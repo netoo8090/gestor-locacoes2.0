@@ -93,9 +93,12 @@ recolher, cinza com ✓ = feito). Tocando no mapinha abre o mapa grande:
   no lugar certo e ele fica guardado (vale também o **Corrigir local** de cada
   parada). O ponto de saída fica em **Ajustes → Ponto de saída da rota**.
 
-O chão do mapa é claro e limpo (estilo app de entregas): usa o mapa
-**Positron** da CARTO (dados do OpenStreetMap), com ruas brancas e nomes
-discretos; se ele não carregar, usa o mapa padrão do OpenStreetMap clareado. A câmera fica atrás da picape,
+O chão do mapa é claro e limpo (estilo app de entregas): ruas brancas com o
+nome escrito, praças em verde e rios em azul, desenhados pelo próprio sistema
+a partir do traçado real das ruas, vindo dos tiles vetoriais da
+**OpenFreeMap** (grátis, sem chave; esquema OpenMapTiles, dados do
+OpenStreetMap). Se ela falhar, o traçado vem do **Overpass**; enquanto nada
+chega, aparece o mapa padrão do OpenStreetMap bem clarinho. A câmera fica atrás da picape,
 acompanhando as curvas (estilo Waze); **Visão geral** mostra a rota toda. O
 botão **Exibir mapa** na Rota de hoje esconde o mapa (cada aparelho lembra a
 escolha).
@@ -130,7 +133,7 @@ src/regras.js         regras de cálculo (diárias, jogos, disponibilidade)
 src/regras.test.js    testes das regras: node src/regras.test.js
 src/icons.json        ícones (Material Design Icons)
 src/mapa3d.js         mapa 3D da rota (picape, bandeiras, chão do OpenStreetMap)
-vendor/               Firebase e three.js servidos pelo próprio site (funciona sem internet)
+vendor/               Firebase, three.js e pbf (leitor dos tiles vetoriais) servidos pelo próprio site
 src/logo/             logo em tamanhos otimizados (e a original)
 src/build.py          junta tudo em index.html: python3 src/build.py
 manifest.webmanifest  nome e ícone do app na tela inicial
