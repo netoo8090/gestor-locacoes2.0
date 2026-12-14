@@ -22,7 +22,7 @@
   const latDe = (y) => { const n = Math.PI - 2 * Math.PI * y; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
 
   /* ---------- Cores (as do app; convertidas para o 3D sair igual à logo) ---------- */
-  const AM = '#FAB602', AM2 = '#D99A00', BR = '#F3EEE6', VID = '#2B2A3A', ESCURO = '#17140F', CINZA = '#8A8378', FUNDO = '#E3E2DE';
+  const AM = '#FAB602', AM2 = '#D99A00', BR = '#F3EEE6', VID = '#2B2A3A', ESCURO = '#17140F', CINZA = '#8A8378', FUNDO = '#F2F1EE';
   let T = null;
   const col = (c) => new T.Color(c).convertSRGBToLinear();
   const MAT = {};
@@ -58,10 +58,10 @@
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.outputEncoding = T.sRGBEncoding;
     S = new T.Scene(); S.background = new T.Color(FUNDO); S.fog = new T.Fog(col(FUNDO), 40, 80);
     C = new T.PerspectiveCamera(42, 1, 0.1, 400);
-    S.add(new T.HemisphereLight(col('#FFFFFF'), col('#B8B4AC'), 0.62));
-    const sol = new T.DirectionalLight(col('#FFFFFF'), 0.62); sol.position.set(-20, 32, 18); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024);
+    S.add(new T.HemisphereLight(col('#FFFFFF'), col('#B8B4AC'), 0.58));
+    const sol = new T.DirectionalLight(col('#FFFFFF'), 0.55); sol.position.set(-20, 32, 18); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024);
     Object.assign(sol.shadow.camera, { left: -60, right: 60, top: 55, bottom: -55, near: 1, far: 140 }); sol.shadow.bias = -0.0006; S.add(sol);
-    const borda = new T.Mesh(new T.PlaneGeometry(800, 800), mat('#E3E2DE', { roughness: 1 })); borda.rotation.x = -Math.PI / 2; borda.position.y = -0.03; S.add(borda);
+    const borda = new T.Mesh(new T.PlaneGeometry(800, 800), mat('#F2F1EE', { roughness: 1 })); borda.rotation.x = -Math.PI / 2; borda.position.y = -0.03; S.add(borda);
     montarCarro(); montarFumaca();
     aneis = [0, 1].map(() => { const m = new T.Mesh(new T.RingGeometry(0.95, 1.2, 56), new T.MeshBasicMaterial({ color: col(AM), transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; S.add(m); return m; });
     cv.addEventListener('click', clique);
@@ -147,7 +147,7 @@
     const a = caixa(pontos), t = caixa(pontos.concat(d.rota || []));
     const vao = Math.max(a.x1 - a.x0, (a.y1 - a.y0) * 1.3, 1.6e-5); // tamanho da área das paradas (mínimo ~600 m)
     const k = 30 / vao; // as paradas ocupam ~30 unidades: picape e bandeiras ficam num tamanho bom de ver
-    const m = vao * 1.15; // chão sobrando em volta, para o mapa ir até a borda da tela
+    const m = vao * 0.6; // chão sobrando em volta, para o mapa ir até a borda da tela
     const x0 = Math.min(a.x0, t.x0) - m, x1 = Math.max(a.x1, t.x1) + m, y0 = Math.min(a.y0, t.y0) - m * 0.8, y1 = Math.max(a.y1, t.y1) + m * 0.5;
     const xc = (x0 + x1) / 2, yc = (y0 + y1) / 2;
     return { x0: x0, x1: x1, y0: y0, y1: y1, xc: xc, yc: yc, k: k, W: (x1 - x0) * k, H: (y1 - y0) * k };
@@ -158,7 +158,7 @@
   /* ---------- Chão no estilo do app: ruas, praças e rios de verdade (OpenStreetMap), desenhados do nosso jeito ---------- */
   let deco = null, semente = 7;
   const rnd = () => { semente = (semente * 16807) % 2147483647; return semente / 2147483647; };
-  const COR = { fundo: '#E3E2DE', verde: '#CFE6C3', agua: '#AFD6EC', borda: '#C9C8C3', rua: '#FFFFFF', rua2: '#FFFFFF', nome: '#7E7E7A' };
+  const COR = { fundo: '#F2F1EE', verde: '#CFE6C3', agua: '#AFD6EC', borda: '#C9C8C3', rua: '#FFFFFF', rua2: '#FFFFFF', nome: '#7E7E7A' };
   const LS_RUAS = 'gestor-locacoes-v3-ruas';
   const cacheRuas = {};
   const SERVIDORES = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
@@ -230,10 +230,7 @@
       desenharRota(); tex.needsUpdate = true;
     };
     redesenhar();
-    chaoPorAzulejos(c.width, c.height, n, chave).then((b) => { base = b; redesenhar(); }, () => null);
-    let tentativas = 0;
-    const buscar = () => buscarRuas(caixaLatLng(m)).then((d) => { vetor = d; redesenhar(); }).catch(() => { if (++tentativas < 3 && chave === chaveChao) setTimeout(buscar, 20000 * tentativas); });
-    buscar();
+    chaoPorAzulejos(c.width, c.height, n, chave, 'carto').catch(() => chaoPorAzulejos(c.width, c.height, n, chave, 'osm')).then((b) => { base = b; redesenhar(); }, () => null);
   }
   /** Nome de cada rua escrito ao longo do trecho reto mais comprido dela, sem um nome por cima do outro. */
   function nomesDeRua(g, ruas, px) {
@@ -346,24 +343,25 @@
     }
   }
   /** Fundo: a imagem pronta do OpenStreetMap, bem clarinha, para nunca ficar vazio enquanto as ruas desenhadas não chegam. */
-  function chaoPorAzulejos(W, H, n0, chave) {
-    const m = mundo;
-    let z = 17; while (z > 10 && Math.pow(2, z) * 256 > n0 * 1.05) z--;
+  function chaoPorAzulejos(W, H, n0, chave, fonte) {
+    const m = mundo, carto = fonte === 'carto', lado = carto ? 512 : 256; // CARTO em alta resolução (@2x)
+    let z = 18; while (z > 10 && Math.pow(2, z) * lado > n0 * 1.25) z--;
     const n = 256 * Math.pow(2, z), esc = n0 / n;
     const tx0 = Math.floor(m.x0 * Math.pow(2, z)), tx1 = Math.floor(m.x1 * Math.pow(2, z)), ty0 = Math.floor(m.y0 * Math.pow(2, z)), ty1 = Math.floor(m.y1 * Math.pow(2, z));
-    if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 160) return Promise.reject(new Error('área grande demais'));
+    if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return Promise.reject(new Error('área grande demais'));
     const base = document.createElement('canvas'); base.width = W; base.height = H; const bg = base.getContext('2d');
     const pend = [];
     for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
       pend.push(new Promise((ok) => {
         const im = new Image(); im.crossOrigin = 'anonymous';
         im.onload = () => { bg.drawImage(im, (tx * 256 - m.x0 * n) * esc, (ty * 256 - m.y0 * n) * esc, 256 * esc + 1, 256 * esc + 1); ok(true); }; im.onerror = () => ok(false);
-        im.src = 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png';
+        im.src = carto ? 'https://' + 'abcd'[(tx + ty) % 4] + '.basemaps.cartocdn.com/light_all/' + z + '/' + tx + '/' + ty + '@2x.png' : 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png';
       }));
     }
     return Promise.all(pend).then((r) => {
-      if (chave !== chaveChao || !r.some(Boolean)) throw new Error('sem mapa');
-      clarear(bg, W, H); return base;
+      if (chave !== chaveChao) throw new Error('mudou');
+      if (r.filter(Boolean).length < r.length * 0.6) throw new Error('sem mapa');
+      if (!carto) clarear(bg, W, H); return base;
     });
   }
   function clarear(g, w, h) {

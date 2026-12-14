@@ -1110,7 +1110,7 @@ VIEWS.mapaRota = function () {
   const alvo = marcandoId && (marcandoId === 'casa' ? 'sua casa' : ((pl.paradas.find((p) => p.id === marcandoId) || {}).nome || ''));
   h += '<div class="mapa-wrap"><div class="mapa-slot mapa-cheio" data-mapa="cheio">' + (pl.casa || pl.casaNao ? '' : '<span class="mapa3d-erro">Procurando seu endereço no mapa…</span>') + '</div>' +
     (pl.casaNao && !marcandoId ? '<div class="mapa-marcando">' + ic('alertCircleOutline', 20) + '<span class="grow">Não achei sua casa no mapa</span><button class="btn btn-sm" data-act="marcarNoMapa" data-id="casa">Marcar</button></div>' : '') +
-    (pl.total ? '<div class="mapa-prox" id="mapa-prox">' + proxHtml(pl) + '</div>' : '') + '<span class="mapa-attr">© OpenStreetMap</span>' +
+    (pl.total ? '<div class="mapa-prox" id="mapa-prox">' + proxHtml(pl) + '</div>' : '') + '<span class="mapa-attr">© OpenStreetMap · © CARTO</span>' +
     (marcandoId ? '<div class="mapa-marcando">' + ic('crosshairsGps', 20) + '<span class="grow">Toque no mapa onde fica ' + esc(alvo) + '</span><button class="btn btn-sm" data-act="cancelarMarcar">Cancelar</button></div>' : '') + '</div>';
   if (!pl.total) h += '<p class="muted" style="margin:16px 0">Nada para entregar ou recolher hoje.</p>';
   else h += '<div id="mapa-sheet">' + sheetMapa(pl) + '</div>' + '<h2 class="sec" style="margin-top:20px">Paradas' + (pl.km != null ? ' <span class="muted mono" style="font-weight:500;font-size:14px">' + kmTxt(pl) + '</span>' : '') + '</h2>' + listaMapa(pl);

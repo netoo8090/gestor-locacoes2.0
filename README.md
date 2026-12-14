@@ -93,13 +93,12 @@ recolher, cinza com ✓ = feito). Tocando no mapinha abre o mapa grande:
   no lugar certo e ele fica guardado (vale também o **Corrigir local** de cada
   parada). O ponto de saída fica em **Ajustes → Ponto de saída da rota**.
 
-O chão do mapa é claro e limpo (estilo app de entregas): ruas brancas com o
-nome escrito, praças em verde e rios em azul, desenhados a partir do traçado
-real (OpenStreetMap, via **Overpass**). A câmera fica atrás da picape,
+O chão do mapa é claro e limpo (estilo app de entregas): usa o mapa
+**Positron** da CARTO (dados do OpenStreetMap), com ruas brancas e nomes
+discretos; se ele não carregar, usa o mapa padrão do OpenStreetMap clareado. A câmera fica atrás da picape,
 acompanhando as curvas (estilo Waze); **Visão geral** mostra a rota toda. O
 botão **Exibir mapa** na Rota de hoje esconde o mapa (cada aparelho lembra a
-escolha). O traçado fica guardado no aparelho; sem ele, o mapa usa a imagem
-pronta do OpenStreetMap, acinzentada.
+escolha).
 
 Serviços gratuitos usados: mapa do **OpenStreetMap**, busca de endereços
 **Nominatim** (no máximo 1 busca por segundo) com reforço dos **Correios**
