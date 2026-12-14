@@ -12,7 +12,8 @@ pelo ícone, porque pelo navegador o celular pode apagar os dados.
 
 Os dados ficam **só no celular**. O backup fica na engrenagem do topo da Agenda:
 gera um arquivo para guardar no WhatsApp ou no Drive, e **Restaurar** traz tudo
-de volta. O app avisa quando o último backup tem mais de 7 dias.
+de volta. Quando o último backup tem mais de 7 dias, aparece uma bolinha
+vermelha na engrenagem.
 
 ## Funções
 
