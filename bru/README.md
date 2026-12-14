@@ -28,6 +28,22 @@ de volta. O app avisa quando o último backup tem mais de 7 dias.
   despesas.
 - **Serviços e valores:** editáveis na engrenagem (nome, preço, ícone e taxa).
 
+## Movimento
+
+Animações com física de mola (sem nada pulando de repente):
+
+- Janelas sobem com mola e fecham arrastando para baixo pela alcinha.
+- A pílula do dia e o tracinho da barra de baixo esticam e escorregam.
+- O mês se desdobra a partir da semana; deslizar o dedo na lista troca o dia.
+- Concluir um horário risca o nome, desenha o check, solta estrelinhas e mostra o valor subindo.
+- Salvar encolhe o botão num check; esquecer um campo dá um tremidinho.
+- Valores do dia e do financeiro rolam até o número novo.
+- Quem liga "reduzir movimento" no celular vê tudo sem balanço.
+
+Financeiro tem seletor Mês ou Semana, cartão vinho com o que sobrou e barra
+com a parte de cada serviço. Clientes tem o filtro **Sumidas**: quem não vem
+há mais de 45 dias, com botão para chamar no WhatsApp.
+
 ## Visual
 
 Segue o flyer da Bru: nude `#F5E6E0` e vinho `#6A1626`. Fontes: Marcellus
