@@ -16,7 +16,8 @@ de volta. O app avisa quando o último backup tem mais de 7 dias.
 
 ## Funções
 
-- **Agenda:** semana com os dias que têm cliente marcados, lista do dia com
+- **Agenda:** semana com os dias que têm cliente marcados (tocando no mês ou em
+  "Ver o mês inteiro" abre o calendário do mês), lista do dia com
   hora, serviço e bairro. Tocando no horário: concluir (o valor vai para o
   financeiro), confirmar no WhatsApp, abrir o endereço no mapa, editar, excluir.
 - **Novo horário:** cliente (busca ou cadastro na hora), serviços, dia, hora,

@@ -59,6 +59,26 @@ main{position:relative;z-index:1;padding:calc(18px + var(--safe-t)) 18px calc(11
 .day i.dot{display:block;width:4px;height:4px;border-radius:50%;background:var(--wine);margin:3px auto 0}
 .day.on i.dot{background:var(--cream)}
 .day i.dot.no{background:transparent}
+button.title{display:block;width:100%;text-align:left;color:inherit}
+.vermes{display:flex;justify-content:space-between;align-items:center;margin:-12px 0 6px}
+.vermes .link i{transition:transform .2s}
+/* calendário do mês */
+.mes{margin:12px -4px 14px;padding:12px 8px 6px;background:var(--field);border-radius:26px;box-shadow:inset 0 0 0 1px var(--line2);animation:abre .24s cubic-bezier(.2,.8,.2,1)}
+.mes .mh{display:flex;align-items:center;justify-content:space-between;padding:0 2px 6px}
+.mes .mh .cap{font-size:13px}
+.mes .sem{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:10.5px;letter-spacing:.06em;color:var(--mut);padding:2px 0 6px}
+.mes .grade{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px}
+.mday{height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:50%;aspect-ratio:1;width:100%;max-width:48px;margin:0 auto;font-family:Marcellus,serif;font-size:17px;color:var(--ink);font-variant-numeric:lining-nums}
+.mday .pts{display:flex;gap:2px;height:4px}
+.mday .pts i{width:4px;height:4px;border-radius:50%;background:var(--wine)}
+.mday.fora{color:#C9AAA6}
+.mday.fora .pts i{background:#C9AAA6}
+.mday.today:not(.on){text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.mday.on{background:var(--wine);color:var(--cream)}
+.mday.on .pts i{background:var(--cream)}
+.mday:active:not(.on){background:var(--pill)}
+.mes .mf{display:flex;justify-content:space-between;align-items:center;padding:6px 6px 0;border-top:1px solid var(--line2);margin-top:8px}
+@keyframes abre{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
 
 /* pílulas */
 .pl{display:flex;align-items:center;background:var(--pill);border-radius:40px;margin-bottom:10px;min-height:56px;box-shadow:inset 0 0 0 1px var(--line);width:100%;text-align:left;position:relative}
@@ -245,7 +265,7 @@ const trechoEnd=e=>{if(!e)return '';const p=e.split(/[·,\-]/).map(x=>x.trim()).
 
 /* ---------- estado ---------- */
 const INSTALADO=(()=>{try{return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;}catch(e){return false;}})();
-const st={tab:'agenda',dia:hoje(),mes:hoje().slice(0,7),busca:''};
+const st={mesAberto:false,mesVer:hoje().slice(0,7),tab:'agenda',dia:hoje(),mes:hoje().slice(0,7),busca:''};
 const $=s=>document.querySelector(s);
 const main=$('#main');
 
@@ -293,6 +313,27 @@ function pilulaHorario(h){
     ${feito?`<span class="vl num">${esc(h.hora)}</span>`:`<span class="vp num">${esc(h.hora)}</span>`}
   </button>`;
 }
+function calendarioMes(){
+  const [y,m]=st.mesVer.split('-').map(Number);
+  const primeiro=new Date(y,m-1,1);
+  const ini=new Date(primeiro);ini.setDate(1-((primeiro.getDay()+6)%7));
+  const ultimo=new Date(y,m,0);
+  const semanas=Math.ceil((((primeiro.getDay()+6)%7)+ultimo.getDate())/7);
+  const conta={};db.horarios.forEach(h=>{conta[h.data]=(conta[h.data]||0)+1;});
+  let cel='';
+  for(let i=0;i<semanas*7;i++){
+    const x=new Date(ini);x.setDate(ini.getDate()+i);const k=ymd(x);const n=conta[k]||0;
+    cel+=`<button class="mday${x.getMonth()!==m-1?' fora':''}${k===st.dia?' on':''}${k===hoje()?' today':''}" data-dia="${k}" aria-label="${dataLonga(k)}${n?`, ${n} ${n===1?'horário':'horários'}`:''}"${k===st.dia?' aria-pressed="true"':''}><span>${x.getDate()}</span><span class="pts">${'<i></i>'.repeat(Math.min(n,3))}</span></button>`;
+  }
+  const noMes=db.horarios.filter(h=>h.data.startsWith(st.mesVer)).length;
+  return `<div class="mes" role="group" aria-label="Calendário de ${MESES[m-1]} de ${y}">
+    <div class="mh"><button class="ibtn" id="mesAnt" aria-label="Mês anterior"><i class="ti ti-chevron-left" aria-hidden="true"></i></button><span class="cap">${MESES[m-1]} · ${y}</span><button class="ibtn" id="mesProx" aria-label="Próximo mês"><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+    <div class="sem" aria-hidden="true"><span>SEG</span><span>TER</span><span>QUA</span><span>QUI</span><span>SEX</span><span>SÁB</span><span>DOM</span></div>
+    <div class="grade">${cel}</div>
+    <div class="mf"><span class="s">${noMes?`${noMes} ${noMes===1?'horário':'horários'} em ${MESES[m-1]}`:`Nenhum horário em ${MESES[m-1]}`}</span>
+      <span>${st.mesVer!==hoje().slice(0,7)?`<button class="link" id="mesHoje" style="margin-right:12px">Hoje</button>`:''}<button class="link" id="fecharMes"><i class="ti ti-chevron-up" aria-hidden="true"></i>Só a semana</button></span></div>
+  </div>`;
+}
 function diasSemBackup(){if(!db.ultimoBackup)return Infinity;return Math.floor((Date.now()-new Date(db.ultimoBackup).getTime())/864e5);}
 function telaAgenda(){
   const d=parse(st.dia);
@@ -311,26 +352,37 @@ function telaAgenda(){
       <svg class="logo" viewBox="0 0 565 470" role="img" aria-label="Bru brow designer"><use href="#logo"/></svg>
       <button class="ibtn" id="ajustes" aria-label="Serviços e backup"><i class="ti ti-settings" aria-hidden="true"></i></button>
     </div>
-    <div class="title">
+    <button class="title" id="abrirMes" aria-expanded="${st.mesAberto}" aria-label="${st.mesAberto?'Fechar o calendário do mês':'Abrir o calendário do mês'}">
       <div class="cap">${DIAS[d.getDay()]} · ${d.getDate()} de</div>
       <span class="sc">${MESES[d.getMonth()]}</span>
       <svg class="curve" aria-hidden="true"><use href="#curve"/></svg>
-    </div>
-    <div class="week">
+    </button>
+    ${st.mesAberto?calendarioMes():`<div class="week">
       <button class="arr" id="semAnt" aria-label="Semana anterior"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
       <div class="days">${dias}</div>
       <button class="arr" id="semProx" aria-label="Próxima semana"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
     </div>
-    ${st.dia!==hoje()?`<div style="text-align:right;margin:-12px 0 4px"><button class="link" id="irHoje"><i class="ti ti-calendar" aria-hidden="true"></i>Voltar para hoje</button></div>`:''}
+    <div class="vermes"><button class="link" id="verMes"><i class="ti ti-calendar-month" aria-hidden="true"></i>Ver o mês inteiro</button>${st.dia!==hoje()?`<button class="link" id="irHoje">Voltar para hoje</button>`:''}</div>`}
     ${avisoIcone}${aviso}
     <div id="lista">${lista.length?lista.map(pilulaHorario).join(''):`<div class="empty"><span class="sc">dia livre</span><p>Nenhum horário marcado para ${st.dia===hoje()?'hoje':'este dia'}.</p></div>`}</div>
     <div class="foot">
       <div>${lista.length?`<span class="lbl">Previsto no dia</span><div class="num">${brl(previsto)}</div>`:''}</div>
       <button class="btn" id="novoH"><i class="ti ti-plus" aria-hidden="true"></i>Novo horário</button>
     </div>`;
-  main.querySelectorAll('.day').forEach(b=>b.onclick=()=>{st.dia=b.dataset.dia;telaAgenda();});
-  $('#semAnt').onclick=()=>{const x=parse(st.dia);x.setDate(x.getDate()-7);st.dia=ymd(x);telaAgenda();};
-  $('#semProx').onclick=()=>{const x=parse(st.dia);x.setDate(x.getDate()+7);st.dia=ymd(x);telaAgenda();};
+  const alterna=()=>{st.mesAberto=!st.mesAberto;st.mesVer=st.dia.slice(0,7);telaAgenda();};
+  $('#abrirMes').onclick=alterna;
+  if(st.mesAberto){
+    main.querySelectorAll('.mday').forEach(b=>b.onclick=()=>{st.dia=b.dataset.dia;st.mesAberto=false;telaAgenda();});
+    const muda=k=>{const [y,m]=st.mesVer.split('-').map(Number);const x=new Date(y,m-1+k,1);st.mesVer=`${x.getFullYear()}-${pad(x.getMonth()+1)}`;telaAgenda();};
+    $('#mesAnt').onclick=()=>muda(-1);$('#mesProx').onclick=()=>muda(1);
+    $('#fecharMes').onclick=alterna;
+    const mh=$('#mesHoje');if(mh)mh.onclick=()=>{st.dia=hoje();st.mesAberto=false;telaAgenda();};
+  }else{
+    main.querySelectorAll('.day').forEach(b=>b.onclick=()=>{st.dia=b.dataset.dia;telaAgenda();});
+    $('#semAnt').onclick=()=>{const x=parse(st.dia);x.setDate(x.getDate()-7);st.dia=ymd(x);telaAgenda();};
+    $('#semProx').onclick=()=>{const x=parse(st.dia);x.setDate(x.getDate()+7);st.dia=ymd(x);telaAgenda();};
+    $('#verMes').onclick=alterna;
+  }
   const ih=$('#irHoje');if(ih)ih.onclick=()=>{st.dia=hoje();telaAgenda();};
   $('#novoH').onclick=()=>formHorario({data:st.dia});
   $('#ajustes').onclick=folhaAjustes;
