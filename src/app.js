@@ -139,7 +139,7 @@ function receber(col, snap) {
 function agendarRender() {
   clearTimeout(renderT);
   renderT = setTimeout(() => {
-    if (modo !== 'local' || S !== real || FORMS.has(atual().view) || document.querySelector('.dlg-bg')) return;
+    if (modo !== 'local' || S !== real || FORMS.has(atual().view) || document.querySelector('.dlg-bg') || Mov.ocupado()) { if (Mov.ocupado()) agendarRender(); return; }
     const y = window.scrollY; render(); window.scrollTo(0, y);
   }, 60);
 }
@@ -322,10 +322,12 @@ let tab = 'inicio', pilha = [];
 let filtroLoc = 'todas', mesRef = mesRefAtual();
 
 function atual() { return pilha.length ? pilha[pilha.length - 1] : { view: tab, params: {} }; }
-function ir(view, params) { pilha.push({ view: view, params: params || {} }); render(true); }
-function voltar() { pilha.pop(); render(true); }
+let transicao = 'aba', ultimaTr = null; // como a próxima tela entra: push (vem da direita), pop (volta), aba (cascata)
+function ir(view, params) { pilha.push({ view: view, params: params || {} }); transicao = 'push'; render(true); }
+function voltar() { pilha.pop(); transicao = 'pop'; render(true); }
 function setTab(t, semHash) {
   if (!TABS.some((x) => x[0] === t)) t = 'inicio';
+  if (t !== tab || pilha.length) transicao = 'aba';
   tab = t; pilha = [];
   if (!semHash) { try { if (location.hash.slice(1) !== t) location.hash = t; } catch (e) { /* ignora */ } }
   render(true);
@@ -340,6 +342,8 @@ function render(topo) {
     return;
   }
   const a = atual();
+  const tr = transicao; transicao = null; ultimaTr = tr;
+  const foto = tr === 'push' || tr === 'pop' ? Mov.foto([$('#topbar'), $('#banner'), $('#view')]) : null;
   const v = VIEWS[a.view](a.params);
   $('#topbar').innerHTML = pilha.length
     ? '<header class="top"><button class="iconbtn" data-act="voltar" aria-label="Voltar">' + ic('arrowLeft', 24) + '</button><h1>' + esc(v.titulo || '') + '</h1></header>'
@@ -347,9 +351,18 @@ function render(topo) {
   $('#view').innerHTML = v.html;
   if (v.mount) v.mount();
   montarMapa();
-  $('#tabs').innerHTML = '<div class="in">' + TABS.map((t) => '<button data-act="tab" data-tab="' + t[0] + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '><span class="tabico">' + ic(t[2], 24) + '</span><span>' + t[1] + '</span></button>').join('') + '</div>';
+  const nav = $('#tabs');
+  if (!nav.querySelector('.in')) nav.innerHTML = '<div class="in">' + TABS.map((t) => '<button data-act="tab" data-tab="' + t[0] + '"><span class="tabico">' + ic(t[2], 24) + '</span><span>' + t[1] + '</span></button>').join('') + '</div>';
+  nav.querySelectorAll('[data-tab]').forEach((b) => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   renderBanner();
   if (topo) window.scrollTo(0, 0);
+  // animações: troca de tela, cascata, números, pílulas, barra de baixo e gráficos
+  if (foto) Mov.trocar(tr, foto, [$('#app')]);
+  if (tr === 'aba') Mov.cascata($('#view'));
+  Mov.odometros($('#view'), !!tr);
+  Mov.pilulas($('#view'));
+  Mov.abas(nav);
+  if (tr) Mov.graficos($('#view'));
 }
 function aoMudarDados() {
   if (modo === 'carregando') return;
@@ -567,14 +580,14 @@ function blocoConferencia(l, hoje) {
   const feitos = ps.filter((p) => marc[p.chave]).length, tudo = feitos === ps.length;
   const titulo = modo === 'carga' ? 'Conferir carga' : 'Conferir o que voltou';
   return '<section class="conf' + (tudo ? ' ok' : '') + '" aria-label="' + titulo + '"><div class="conf-head"><h2>' + titulo + '</h2><span class="muted" role="status">' + feitos + ' de ' + ps.length + '</span></div>' +
-    ps.map((p) => '<button class="conf-it' + (marc[p.chave] ? ' on' : '') + '" data-act="conferir" data-id="' + esc(l.id) + '" data-lista="' + modo + '" data-k="' + esc(p.chave) + '" aria-pressed="' + !!marc[p.chave] + '">' +
-      '<span class="conf-bx">' + (marc[p.chave] ? ic('check', 20) : '') + '</span><span class="conf-nm">' + esc(plural(p.nome, p.qtd)) + '</span><span class="conf-q">' + p.qtd + '</span></button>').join('') +
+    ps.map((p, i) => '<button class="conf-it' + (marc[p.chave] ? ' on' : '') + (ckNovo === l.id + '|' + modo + '|' + p.chave ? ' novo' : '') + (ckOnda === l.id + '|' + modo ? ' onda' : '') + '" style="--i:' + i + '" data-act="conferir" data-id="' + esc(l.id) + '" data-lista="' + modo + '" data-k="' + esc(p.chave) + '" aria-pressed="' + !!marc[p.chave] + '">' +
+      caixaCk(marc[p.chave]) + '<span class="conf-nm">' + esc(plural(p.nome, p.qtd)) + '</span><span class="conf-q">' + p.qtd + '</span></button>').join('') +
     (tudo ? '<div class="conf-fim">' + ic('checkCircleOutline', 20) + (modo === 'carga' ? 'Tudo conferido, pode sair' : 'Tudo voltou certinho') + '</div>' : '') + '</section>';
 }
 function cargaDoDia(r) {
   const sai = pecasDe(r.ent), volta = pecasDe(r.rec);
   if (!sai.length && !volta.length) return '';
-  const grande = (ps) => ps.map((p) => '<span class="cg-i"><b>' + p.qtd + '</b> ' + esc(plural(p.nome, p.qtd).toLowerCase()) + '</span>').join('');
+  const grande = (ps) => ps.map((p) => '<span class="cg-i"><b data-odo="cg:' + esc(p.chave) + '">' + p.qtd + '</b> ' + esc(plural(p.nome, p.qtd).toLowerCase()) + '</span>').join('');
   return '<div class="carga">' + (sai.length ? '<div class="lbl-s">Carregar hoje · ' + (r.ent.length === 1 ? '1 entrega' : r.ent.length + ' entregas') + '</div><div class="cg">' + grande(sai) + '</div>' : '') +
     (volta.length ? '<div class="lbl-s"' + (sai.length ? ' style="margin-top:8px"' : '') + '>Voltam hoje: ' + esc(pecasTxt(volta)) + '</div>' : '') + '</div>';
 }
@@ -765,7 +778,7 @@ function rotaHoje(locs, hoje) {
   if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.</p>';
   else {
     h += '<button class="mapa-toggle" data-act="exibirMapa" role="switch" aria-checked="' + exibirMapa() + '"><span>' + ic('mapMarkerOutline', 18) + 'Exibir mapa</span><span class="sw" aria-hidden="true"></span></button>';
-    h += (exibirMapa() ? blocoMapaMini(planoRota(hoje)) : '') + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono">' + feitos + '</b> de ' + total + ' feitos</div>';
+    h += (exibirMapa() ? blocoMapaMini(planoRota(hoje)) : '') + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono" data-odo="feitos">' + feitos + '</b> de ' + total + ' feitos</div>';
     if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar</div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
     if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher</div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
   }
@@ -1219,8 +1232,8 @@ async function fontesRecibo() {
   await Promise.race([espera, new Promise((ok) => setTimeout(ok, 2500))]);
 }
 /** Desenha o recibo num canvas (o mesmo desenho aparece na tela e vai na imagem salva). */
-function desenharRecibo(r) {
-  const W = 360, P = 18, ESC = 3;
+function desenharRecibo(r, semCarimbo) {
+  const W = 360, P = 18, ESC = 3; let posCarimbo = null;
   function passo(ctx) {
     let y = 0;
     const cor = (c) => { if (ctx) ctx.fillStyle = c; };
@@ -1258,7 +1271,7 @@ function desenharRecibo(r) {
     y += 24; texto('Valor total', P, '700', 15, '#17140F'); texto(money(r.total), W - P, '700', 21, '#17140F', 'right');
     // carimbo no lugar da assinatura
     y += 22;
-    if (ctx) { const k = carimbo(r, ESC); ctx.drawImage(k.cv, (W - k.S) / 2, y, k.S, k.S); }
+    if (ctx) { const k = carimbo(r, ESC); posCarimbo = { x: (W - k.S) / 2, y: y, S: k.S, cv: k.cv }; if (!semCarimbo) ctx.drawImage(k.cv, (W - k.S) / 2, y, k.S, k.S); }
     y += 172;
     y += 14; texto('Emitido em ' + r.emitido, W / 2, '400', 12, '#6B665C', 'center');
     return y + 24;
@@ -1268,6 +1281,7 @@ function desenharRecibo(r) {
   const cv = document.createElement('canvas'); cv.width = W * ESC; cv.height = H * ESC;
   const ctx = cv.getContext('2d'); ctx.scale(ESC, ESC); ctx.textBaseline = 'alphabetic';
   passo(ctx);
+  cv.carimbo = posCarimbo; cv.larg = W; cv.alt = H;
   return cv;
 }
 let reciboBlob = null, reciboNome = '';
@@ -1275,7 +1289,7 @@ VIEWS.recibo = function (p) {
   const l = locacoes().find((x) => x.id === p.id);
   if (!l) return naoEncontrado('Recibo');
   const r = dadosRecibo(l), txt = textoRecibo(r);
-  const h = '<div class="recibo-wrap"><img id="rec-img" alt="Recibo nº ' + esc(r.numero) + ' de ' + esc(r.cliente) + ', valor total ' + esc(money(r.total)) + '"><div class="loading" id="rec-load">Montando o recibo…</div></div>' +
+  const h = '<div class="recibo-wrap"><div class="impressora" aria-hidden="true"></div><div class="papel-caixa"><div class="papel" id="rec-papel"><img id="rec-img" alt="Recibo nº ' + esc(r.numero) + ' de ' + esc(r.cliente) + ', valor total ' + esc(money(r.total)) + '"><img id="rec-carimbo" class="rec-carimbo" alt="" aria-hidden="true"></div></div><div class="loading" id="rec-load">Montando o recibo…</div></div>' +
     '<div class="stack" style="margin-top:16px">' +
     btn('Enviar imagem do recibo', 'enviarRecibo', { icon: 'shareVariant', cls: 'btn-primary', id: 'rec-share' }) +
     btn('Salvar imagem no celular', 'salvarRecibo', { icon: 'trayArrowDown', cls: 'btn-outline' }) +
@@ -1290,9 +1304,18 @@ VIEWS.recibo = function (p) {
       await fontesRecibo();
       const cv = desenharRecibo(r);
       const img = $('#rec-img'); if (!img) return;
-      img.src = cv.toDataURL('image/png');
-      const ld = $('#rec-load'); if (ld) ld.remove();
       cv.toBlob((b) => { reciboBlob = b; }, 'image/png');
+      const ld = $('#rec-load'); if (ld) ld.remove();
+      const papel = $('#rec-papel'), car = $('#rec-carimbo'), k = cv.carimbo;
+      if (ultimaTr !== 'push' || Mov.reduz() || !papel || !car || !k) { img.src = cv.toDataURL('image/png'); return; }
+      // primeiro o papel sem o carimbo desce da impressora; depois o carimbo bate e fica a imagem completa
+      img.src = desenharRecibo(r, true).toDataURL('image/png');
+      car.src = k.cv.toDataURL('image/png');
+      car.style.left = (k.x / cv.larg * 100) + '%'; car.style.top = (k.y / cv.alt * 100) + '%'; car.style.width = (k.S / cv.larg * 100) + '%';
+      await new Promise((ok) => { if (img.complete && img.naturalWidth) ok(); else img.onload = ok; });
+      await Mov.imprimir(papel, car);
+      if (!img.isConnected) return;
+      img.src = cv.toDataURL('image/png'); car.remove();
     },
   };
 };
@@ -1623,10 +1646,10 @@ VIEWS.financeiro = function () {
   // Falta pagar das locações com entrega neste mês
   const faltaMes = locacoes().filter((l) => String(l.data_retirada).slice(0, 7) === mesRef).reduce((s, l) => s + pendenteDe(l), 0);
   const max = Math.max(1, recebido, gastos, faltaMes);
-  const barra = (lbl, v, cor) => '<div><div class="row-between" style="align-items:baseline;margin-bottom:6px"><span class="muted" style="font-weight:500;font-size:14px">' + lbl + '</span><span class="mono" style="font-size:16px">' + money(v) + '</span></div><div class="bar-track"><i style="width:' + (v / max * 100) + '%;background:' + cor + '"></i></div></div>';
+  const barra = (lbl, v, cor) => '<div><div class="row-between" style="align-items:baseline;margin-bottom:6px"><span class="muted" style="font-weight:500;font-size:14px">' + lbl + '</span><span class="mono" style="font-size:16px" data-odo="fin:' + lbl + '">' + money(v) + '</span></div><div class="bar-track"><i style="width:' + (v / max * 100) + '%;background:' + cor + '"></i></div></div>';
   let h = '<div class="head"><h1 class="page">Financeiro</h1></div>' + fab('novaDespesa', 'Nova despesa');
   h += '<div class="monthnav"><button class="iconbtn" data-act="mesAnt" aria-label="Mês anterior">' + ic('chevronLeft', 24) + '</button><strong>' + mesLabel(mesRef) + (mesRef === mesRefAtual() ? ' (atual)' : '') + '</strong><button class="iconbtn" data-act="mesProx" aria-label="Próximo mês">' + ic('chevronRight', 24) + '</button></div>';
-  h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês</div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '">' + money(resultado) + '</div>' +
+  h += '<div class="sheet" style="padding:18px;margin-bottom:16px"><div class="lbl">Resultado do mês</div><div class="mono" style="font-size:32px;margin:2px 0 20px;color:' + (resultado < 0 ? 'var(--danger)' : 'var(--ink)') + '"><span data-odo="fin:resultado">' + money(resultado) + '</span></div>' +
     '<div class="bars">' + barra('Recebido', recebido, 'var(--primary)') + barra('Falta pagar', faltaMes, '#EF9F27') + barra('Despesas', gastos, 'var(--danger)') + '</div>' +
     porForma(pag) +
     '<p class="help" style="margin:12px 0 0">Falta pagar: o que os clientes ainda devem das locações com entrega neste mês.</p></div>';
@@ -1705,8 +1728,10 @@ const ACT = {
   conferir: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     const conf = JSON.parse(JSON.stringify(l.conf || {})); const lista = conf[d.lista] || (conf[d.lista] = {});
+    const ps = pecasDe([l]), antes = ps.length && ps.every((p) => lista[p.chave]);
     if (lista[d.k]) delete lista[d.k]; else lista[d.k] = true;
-    const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y);
+    ckNovo = lista[d.k] ? d.id + '|' + d.lista + '|' + d.k : null; ckOnda = !antes && ps.length && ps.every((p) => lista[p.chave]) ? d.id + '|' + d.lista : false;
+    const y = window.scrollY; await put('locacoes', Object.assign({}, l, { conf: conf })); render(); window.scrollTo(0, y); ckNovo = null; ckOnda = false;
   },
   formaPag: (d) => { const fs = fsAtual(); fs.forma = fs.forma === d.v ? '' : d.v; document.querySelectorAll('[data-act="formaPag"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === fs.forma))); },
   exibirMapa: () => { try { localStorage.setItem(LS_MAPA, exibirMapa() ? '0' : '1'); } catch (e) { /* ignora */ } const y = window.scrollY; render(); window.scrollTo(0, y); },
@@ -1732,16 +1757,18 @@ const ACT = {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.entregue_em) { await put('locacoes', Object.assign({}, l, { entregue_em: null })); render(); return toast('Entrega desmarcada'); }
     perguntarPagamento(l, 'entrega', async () => {
+      const anim = Mov.morfar(document.querySelector('[data-act="marcarEntregue"][data-id="' + CSS.escape(l.id) + '"]'));
       await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { entregue_em: hojeISO(), feito_ent_em: new Date().toISOString() }));
-      render(); toast('Entrega de ' + l.cliente_nome + ' feita');
+      await anim; render(); toast('Entrega de ' + l.cliente_nome + ' feita');
     });
   },
   marcarRecolhido: async (d) => {
     const l = S.locacoes.find((x) => x.id === d.id); if (!l) return;
     if (l.data_devolucao_real) { await put('locacoes', Object.assign({}, l, { data_devolucao_real: null })); render(); return toast('Recolhimento desmarcado'); }
     perguntarPagamento(l, 'recolhimento', async () => {
+      const anim = Mov.morfar(document.querySelector('[data-act="marcarRecolhido"][data-id="' + CSS.escape(l.id) + '"]'));
       await put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { data_devolucao_real: hojeISO(), feito_rec_em: new Date().toISOString() }));
-      render(); toast('Recolhido: os jogos já contam como livres');
+      await anim; render(); toast('Recolhido: os jogos já contam como livres');
     });
   },
   restaurar: () => { const i = document.getElementById('arq-copia'); if (i) { i.value = ''; i.click(); } },
@@ -1859,6 +1886,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.closest('#dlg')) return;
   const fn = ACT[el.dataset.act];
+  if (fn && el.classList.contains('fab') && !Mov.reduz()) { e.preventDefault(); Mov.fabGira(el); setTimeout(() => fn(el.dataset, el), 140); return; }
   if (fn && fn(el.dataset, el) !== true) e.preventDefault(); // true = deixa o link abrir
 });
 function aoDigitar(e) {
@@ -1906,7 +1934,7 @@ function dialogo(o) {
   const root = $('#dlg');
   root.innerHTML = '<div class="dlg-bg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h2 id="dlg-t">' + esc(o.titulo) + '</h2><p>' + esc(o.texto) + '</p><div class="dlg-btns">' +
     o.botoes.map((b, i) => '<button class="btn btn-block ' + (b.cls || 'btn-outline') + '" data-dlg="' + i + '">' + esc(b.label) + '</button>').join('') + '</div></div></div>';
-  const fechar = () => { root.innerHTML = ''; document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
+  const fechar = () => { Mov.fecharFolha(root); document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
   const tecla = (e) => { if (e.key === 'Escape') fechar(); };
   document.addEventListener('keydown', tecla);
   root.querySelector('.dlg-bg').addEventListener('click', (e) => {
@@ -1930,13 +1958,13 @@ function checklist(l, modo, confirmar) {
     const caixa = root.querySelector('.dlg.chk');
     const html = '<div class="conf-head"><h2 id="dlg-t">' + titulo + '</h2><span class="muted" role="status">' + n + ' de ' + ps.length + '</span></div>' +
       '<p style="margin:0 0 6px">' + esc(l.cliente_nome) + '</p>' +
-      ps.map((p) => '<button class="conf-it' + (m[p.chave] ? ' on' : '') + '" data-ck="' + esc(p.chave) + '" aria-pressed="' + !!m[p.chave] + '"><span class="conf-bx">' + (m[p.chave] ? ic('check', 20) : '') + '</span><span class="conf-nm">' + esc(plural(p.nome, p.qtd)) + '</span><span class="conf-q">' + p.qtd + '</span></button>').join('') +
+      ps.map((p, i) => '<button class="conf-it' + (m[p.chave] ? ' on' : '') + (ckNovo === p.chave ? ' novo' : '') + (ckOnda ? ' onda' : '') + '" style="--i:' + i + '" data-ck="' + esc(p.chave) + '" aria-pressed="' + !!m[p.chave] + '">' + caixaCk(m[p.chave]) + '<span class="conf-nm">' + esc(plural(p.nome, p.qtd)) + '</span><span class="conf-q">' + p.qtd + '</span></button>').join('') +
       '<div class="dlg-btns" style="margin-top:14px">' + (tudo ? '<button class="btn btn-block btn-primary" data-x="ok">' + fim + '</button>' : '<button class="btn btn-block btn-outline" data-x="fechar">Fechar e continuar depois</button>') + '</div>';
     // só a primeira vez monta a caixa (com a animação); depois troca só o conteúdo, sem piscar
     if (caixa) caixa.innerHTML = html;
     else root.innerHTML = '<div class="dlg-bg"><div class="dlg chk" role="dialog" aria-modal="true" aria-labelledby="dlg-t">' + html + '</div></div>';
   };
-  const fechar = () => { root.innerHTML = ''; root.onclick = null; render(); document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
+  const fechar = () => { Mov.fecharFolha(root); root.onclick = null; render(); document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
   const tecla = (e) => { if (e.key === 'Escape') fechar(); };
   document.addEventListener('keydown', tecla);
   desenhar();
@@ -1944,9 +1972,10 @@ function checklist(l, modo, confirmar) {
     if (e.target.classList.contains('dlg-bg')) return fechar();
     const it = e.target.closest('[data-ck]');
     if (it) {
-      const m = conf[modo]; if (m[it.dataset.ck]) delete m[it.dataset.ck]; else m[it.dataset.ck] = true;
+      const m = conf[modo], antes = ps.every((p) => m[p.chave]); if (m[it.dataset.ck]) delete m[it.dataset.ck]; else m[it.dataset.ck] = true;
       put('locacoes', Object.assign({}, S.locacoes.find((x) => x.id === l.id) || l, { conf: conf })).catch(() => null);
-      desenhar(); const b = root.querySelector('[data-ck="' + CSS.escape(it.dataset.ck) + '"]'); if (b) b.focus();
+      ckNovo = m[it.dataset.ck] ? it.dataset.ck : null; ckOnda = !antes && ps.every((p) => m[p.chave]);
+      desenhar(); ckNovo = null; ckOnda = false; const b = root.querySelector('[data-ck="' + CSS.escape(it.dataset.ck) + '"]'); if (b) b.focus();
       return;
     }
     const x = e.target.closest('[data-x]'); if (!x) return;
@@ -1954,6 +1983,9 @@ function checklist(l, modo, confirmar) {
   };
   const pri = root.querySelector('[data-ck]'); if (pri) pri.focus();
 }
+/** Caixinha do checklist: o ✓ se desenha quando marca. */
+function caixaCk(on) { return '<span class="conf-bx"><svg class="ck-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1"/></svg></span>'; }
+let ckNovo = null, ckOnda = false; // item que acabou de ser marcado (anima o ✓) e se completou agora (onda verde)
 const FORMAS = ['Pix', 'Dinheiro', 'Cartão'];
 function porForma(pag) {
   if (!pag.some((p) => p.forma)) return '';
@@ -1975,7 +2007,7 @@ function perguntarPagamento(l, etapa, confirmar) {
     '<p class="erro" id="rp-erro" role="alert"></p>' +
     '<div class="dlg-btns"><button class="btn btn-block btn-ghost" data-x="nao">Não recebi, só confirmar ' + etapa + '</button>' +
     '<button class="btn btn-block btn-primary" data-x="sim">Recebi, confirmar ' + etapa + '</button></div></div></div>';
-  const fechar = () => { root.innerHTML = ''; root.onclick = null; document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
+  const fechar = () => { Mov.fecharFolha(root); root.onclick = null; document.removeEventListener('keydown', tecla); if (focoAntes && focoAntes.focus) try { focoAntes.focus(); } catch (e) { /* ignora */ } };
   const tecla = (e) => { if (e.key === 'Escape') fechar(); };
   document.addEventListener('keydown', tecla);
   root.onclick = async (e) => {
@@ -1997,7 +2029,7 @@ function perguntarPagamento(l, etapa, confirmar) {
   const i = $('#rp-valor'); if (i) i.focus();
 }
 let toastT = null;
-function toast(m) { const t = $('#toast'); t.textContent = m; t.className = 'toast'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; t.textContent = ''; }, 3200); }
+function toast(m) { const t = $('#toast'); t.textContent = m; t.className = 'toast'; Mov.aviso(t); clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; t.textContent = ''; }, 3200); }
 
 /* ================= Dados de exemplo (só na memória) ================= */
 function dadosExemplo() {

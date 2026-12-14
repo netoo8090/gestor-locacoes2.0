@@ -145,3 +145,8 @@ app-celular-expo/     versão antiga para celular (Expo/React Native); não tem 
 
 Depois de mudar algo em `src/`, rode `python3 src/build.py` para gerar o
 `index.html` de novo.
+
+
+## Animações
+
+`src/movimento.js` é o motor de movimento: molas físicas num único laço de quadros, usando só `translate`/`scale`/`rotate`/opacidade (fica fluido no celular). Faz a pílula elástica das abas, a troca de telas estilo iPhone, a entrada em cascata, o aperto dos botões, o botão Entregue virando ✓ verde, o checklist com ✓ desenhado, as gavetas que sobem e fecham arrastando, o + que gira, os números que rolam, os gráficos crescendo, a pílula dos filtros, o recibo saindo da impressora com o carimbo e o carregamento com brilho. Respeita “Reduzir movimento” do celular.

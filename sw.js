@@ -1,5 +1,5 @@
 /* Guarda o app para abrir sem internet. Sempre tenta a versão nova primeiro. */
-const CACHE = 'batalhas-v4';
+const CACHE = 'batalhas-v5';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icone-192.png', './icone-512.png', './vendor/firebase-app-compat.js', './vendor/firebase-auth-compat.js', './vendor/firebase-firestore-compat.js', './vendor/three.min.js', './vendor/pbf.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

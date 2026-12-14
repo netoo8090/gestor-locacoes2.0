@@ -403,6 +403,61 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 .mapa-item-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px;border:0;background:none;color:inherit;font:inherit;text-align:left}
 .mapa-item.feito b,.mapa-item.feito .muted{text-decoration:line-through;color:var(--soft)}
 .mapa-st{font-size:12.5px;font-weight:600}
+/* ===== Movimento ===== */
+nav.tabs .in{position:relative}
+nav.tabs button{position:relative;z-index:1}
+.tab-pill{position:absolute;left:0;top:0;z-index:0;border-radius:15px;background:var(--primary);pointer-events:none;opacity:0}
+nav.tabs button[aria-current="page"] .tabico{background:transparent;transition:color .2s}
+.com-pilula{position:relative}
+.com-pilula>.chip{position:relative;z-index:1;transition:color .2s}
+.com-pilula>.chip[aria-pressed="true"]{background:transparent;border-color:transparent}
+.chip-pill{position:absolute;left:0;top:0;z-index:0;border-radius:20px;background:var(--ink);pointer-events:none;opacity:0}
+.troca-foto{position:fixed;inset:0;overflow:hidden;pointer-events:none;background:var(--paper)}
+.troca-sombra,.troca-veu{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+.troca-veu{position:fixed;z-index:4}
+#app.trocando{position:relative;z-index:2;background:var(--paper)}
+.odo-c{display:inline-block;height:1.2em;line-height:1.2em;overflow:hidden;vertical-align:bottom}
+.odo-f{display:block}.odo-f>span{display:block;height:1.2em;line-height:1.2em}
+[data-odo]{font-variant-numeric:tabular-nums;display:inline-block;line-height:1.2em}
+.ck-svg{width:20px;height:20px}
+.ck-svg path{fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1}
+.conf-it.on .ck-svg path{stroke-dashoffset:0}
+.conf-nm{position:relative}
+.conf-nm::after{content:'';position:absolute;left:0;right:0;top:55%;height:1.5px;background:var(--soft);transform:scaleX(0);transform-origin:left}
+.conf-it.on .conf-nm{text-decoration:none}
+.conf-it.on .conf-nm::after{transform:scaleX(1)}
+@media (prefers-reduced-motion:no-preference){
+  .conf-it.novo .ck-svg path{animation:tracar .32s cubic-bezier(.2,.8,.2,1) both}
+  .conf-it.novo .conf-nm::after{animation:riscar .3s .08s cubic-bezier(.2,.8,.2,1) both}
+  .conf-it.novo .conf-bx{animation:caixaPop .38s cubic-bezier(.34,1.56,.64,1)}
+  .conf-it.onda{animation:onda .7s calc(var(--i) * 45ms) ease-out both}
+  .dlg{animation:none}
+}
+@keyframes tracar{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes riscar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes caixaPop{0%{scale:.7}100%{scale:1}}
+@keyframes onda{0%{background:transparent}25%{background:var(--okSoft)}100%{background:transparent}}
+.rota-btn,.mapa-acao-rota .rota-btn{position:relative;overflow:hidden}
+.morf{position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:999px;background:var(--primary);display:grid;place-items:center;z-index:2;transition:background-color .25s}
+.morf-spin{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(23,20,15,.25);border-top-color:var(--onPrimary);opacity:0;transition:opacity .15s;grid-area:1/1}
+.morf.girando .morf-spin{opacity:1;animation:girar .7s linear infinite}
+.morf-ok{width:22px;height:22px;grid-area:1/1;color:#fff}
+.morf-ok path{fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .35s .12s cubic-bezier(.2,.8,.2,1)}
+.morf.feito{background:#13743F}.morf.feito .morf-ok path{stroke-dashoffset:0}
+@keyframes girar{to{rotate:360deg}}
+.impressora{width:calc(100% - 24px);max-width:384px;height:14px;border-radius:7px;background:#0E0D0B;border:1px solid var(--line);position:relative;z-index:2;box-shadow:inset 0 3px 6px rgba(0,0,0,.6)}
+.papel-caixa{width:100%;max-width:360px;overflow:hidden;margin-top:-7px;padding-top:7px}
+.papel{position:relative}
+.rec-carimbo{position:absolute;opacity:0;pointer-events:none;box-shadow:none!important;border-radius:0!important;max-width:none!important}
+.dlg{box-sizing:border-box}
+.dlg::before{content:'';display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:-6px auto 14px}
+@media (max-width:599px){.dlg-bg{padding:0;background:transparent}.dlg{max-width:none;border-radius:22px 22px 0 0;padding:16px 20px calc(20px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}}
+@media (min-width:600px){.dlg::before{display:none}}
+.sk{background:var(--neutralSoft);border-radius:8px;position:relative;overflow:hidden}
+.sk::after{content:'';position:absolute;inset:0;translate:-100% 0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.08) 50%,transparent 70%)}
+@media (prefers-reduced-motion:no-preference){.sk::after{animation:brilho 1.2s ease-in-out infinite}}
+@keyframes brilho{to{translate:100% 0}}
+.carregando-sk{display:flex;flex-direction:column;gap:12px}
 .loading{padding:60px 20px;text-align:center;color:var(--soft)}
 .login-wrap{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 20px;max-width:360px;margin:0 auto}
 .login-wrap img{width:72px;height:72px;display:block;margin:0 auto 18px}
@@ -413,7 +468,7 @@ nav.tabs button[aria-current="page"] .tabico{background:var(--primary);color:var
 <div id="app">
   <div id="topbar"></div>
   <div id="banner"></div>
-  <main id="view"><div class="loading"><img class="load-logo" src="__LOGO240__" alt="">Carregando seus dados…</div></main>
+  <main id="view"><div class="carregando-sk" role="status" aria-label="Carregando seus dados"><div class="sk" style="height:56px;width:56px;border-radius:14px"></div><div class="sk" style="height:26px;width:55%"></div><div class="sk" style="height:96px"></div><div class="sk" style="height:16px;width:35%"></div><div class="sk" style="height:68px"></div><div class="sk" style="height:68px"></div><div class="sk" style="height:68px"></div></div></main>
 </div>
 <nav class="tabs" id="tabs" aria-label="Seções"></nav>
 <div id="dlg"></div>
@@ -435,6 +490,9 @@ try {
   });
   firebase.firestore().enablePersistence({ synchronizeTabs: true }).catch(function () { /* ignora: aba extra ou navegador sem suporte */ });
 } catch (e) { /* sem internet na primeira visita: o app segue só com os dados deste aparelho */ }
+</script>
+<script>
+/*MOV*/
 </script>
 <script>
 /*MAPA3D*/
