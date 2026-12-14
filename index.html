@@ -784,10 +784,10 @@ try {
   /** Fundo: a imagem pronta do OpenStreetMap, bem clarinha, para nunca ficar vazio enquanto as ruas desenhadas não chegam. */
   function chaoPorAzulejos(W, H, n0, chave, fonte) {
     const m = mundo, carto = fonte === 'carto', lado = carto ? 512 : 256; // CARTO em alta resolução (@2x)
-    let z = 18; while (z > 10 && Math.pow(2, z) * lado > n0 * 1.25) z--;
+    const qtd = (z) => (Math.floor(m.x1 * Math.pow(2, z)) - Math.floor(m.x0 * Math.pow(2, z)) + 1) * (Math.floor(m.y1 * Math.pow(2, z)) - Math.floor(m.y0 * Math.pow(2, z)) + 1);
+    let z = 18; while (z > 10 && (Math.pow(2, z) * lado > n0 * 1.25 || qtd(z) > 100)) z--; // no máximo ~100 pedaços de mapa
     const n = 256 * Math.pow(2, z), esc = n0 / n;
     const tx0 = Math.floor(m.x0 * Math.pow(2, z)), tx1 = Math.floor(m.x1 * Math.pow(2, z)), ty0 = Math.floor(m.y0 * Math.pow(2, z)), ty1 = Math.floor(m.y1 * Math.pow(2, z));
-    if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return Promise.reject(new Error('área grande demais'));
     const base = document.createElement('canvas'); base.width = W; base.height = H; const bg = base.getContext('2d');
     const pend = [];
     for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
