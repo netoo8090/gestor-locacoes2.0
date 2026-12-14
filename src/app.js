@@ -1807,7 +1807,7 @@ const ACT = {
     if (!reciboBlob) return toast('O recibo ainda está sendo montado. Tente de novo em um instante.');
     const f = new File([reciboBlob], reciboNome, { type: 'image/png' });
     if (!podeCompartilhar(f)) { baixar(f, reciboNome); return toast('Este navegador não envia direto. A imagem foi salva para você anexar no WhatsApp.'); }
-    try { await navigator.share({ files: [f], title: 'Recibo' }); }
+    try { await navigator.share({ files: [f], title: 'Reservado!' }); }
     catch (e) { if (!(e && e.name === 'AbortError')) toast('Não foi possível enviar. Use "Salvar imagem no celular".'); }
   },
   salvarRecibo: () => {

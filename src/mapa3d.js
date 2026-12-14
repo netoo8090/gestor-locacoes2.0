@@ -485,8 +485,8 @@
     });
     const marcos = [0].concat(paradas.filter((s, i, a) => s > 0 && (i === 0 || s > a[i - 1]))); if (marcos[marcos.length - 1] < total - 0.01) marcos.push(total);
     const pernas = []; for (let i = 1; i < marcos.length; i++) pernas.push({ s0: marcos[i - 1], s1: marcos[i] });
-    const tempoTotal = Math.min(40, Math.max(14, total / 2.4));
-    pernas.forEach((p) => { p.dur = Math.max(2.2, tempoTotal * (p.s1 - p.s0) / total); });
+    const tempoTotal = Math.min(95, Math.max(32, total / 1.05)); // passeio calmo: ~2,3x mais lento
+    pernas.forEach((p) => { p.dur = Math.max(5, tempoTotal * (p.s1 - p.s0) / total); });
     // fita amarela do trecho já percorrido na animação
     const pos = new Float32Array((pts.length - 1) * 18);
     for (let i = 0; i < pts.length - 1; i++) {
