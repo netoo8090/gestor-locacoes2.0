@@ -159,27 +159,42 @@
   let deco = null, semente = 7;
   const rnd = () => { semente = (semente * 16807) % 2147483647; return semente / 2147483647; };
   const COR = { fundo: '#E3E2DE', verde: '#CFE6C3', agua: '#AFD6EC', borda: '#C9C8C3', rua: '#FFFFFF', rua2: '#FFFFFF', nome: '#7E7E7A' };
-  const LS_RUAS = 'gestor-locacoes-v2-ruas';
+  const LS_RUAS = 'gestor-locacoes-v3-ruas';
   const cacheRuas = {};
+  const SERVIDORES = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
   function caixaLatLng(m) { return { s: latDe(m.y1), n: latDe(m.y0), w: lngDe(m.x0), e: lngDe(m.x1) }; }
-  function chaveCaixa(b) { return [b.s, b.w, b.n, b.e].map((v) => v.toFixed(3)).join(','); }
-  /** Busca no OpenStreetMap (Overpass) o traçado das ruas, praças, rios e prédios da área do mapa. Guarda para não buscar de novo. */
+  /** Pontos que formam o "corredor" da rota: o caminho (enxugado), as paradas e a casa. */
+  function corredor() {
+    const r = dados.rota || [], passo = Math.max(1, Math.ceil(r.length / 120)), pts = r.filter((_, i) => i % passo === 0);
+    if (r.length) pts.push(r[r.length - 1]);
+    pts.push([dados.casa.lat, dados.casa.lng]); dados.paradas.forEach((p) => { if (p.lat != null) pts.push([p.lat, p.lng]); });
+    return pts;
+  }
+  /** Busca no OpenStreetMap (Overpass) as ruas perto da rota e as avenidas da área toda. Só guarda resposta boa. */
   function buscarRuas(b) {
-    const k = chaveCaixa(b);
+    const pts = corredor(), k = [b.s, b.w, b.n, b.e].map((v) => v.toFixed(3)).join(',') + '|' + pts.length + '|' + pts.slice(0, 3).concat(pts.slice(-3)).map((p) => p.join(',')).join(';');
     if (cacheRuas[k]) return Promise.resolve(cacheRuas[k]);
     try { const g = JSON.parse(localStorage.getItem(LS_RUAS) || 'null'); if (g && g.k === k) { cacheRuas[k] = g.d; return Promise.resolve(g.d); } } catch (e) { /* ignora */ }
     const bb = '(' + [b.s, b.w, b.n, b.e].map((v) => v.toFixed(5)).join(',') + ')';
-    const q1 = '[out:json][timeout:40];(way["highway"]["highway"!~"footway|path|steps|cycleway|pedestrian|track|bridleway|corridor|proposed|construction|platform|elevator"]' + bb +
-      ';way["leisure"~"park|pitch|garden|playground|stadium"]' + bb + ';way["landuse"~"grass|forest|meadow|recreation_ground|village_green|cemetery"]' + bb +
-      ';way["natural"~"wood|scrub|grassland|water|wetland"]' + bb + ';way["waterway"~"river|stream|canal"]' + bb + ';);out geom;';
-    const q2 = '[out:json][timeout:40];way["building"]' + bb + ';out geom 2500;';
-    const pedir = (q) => fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }).then((r) => { if (!r.ok) throw new Error('overpass ' + r.status); return r.json(); });
-    const enxugar = (els) => (els || []).filter((e) => e.geometry && e.geometry.length > 1).map((e) => ({ t: e.tags || {}, g: e.geometry.map((p) => [Math.round(p.lat * 1e6) / 1e6, Math.round(p.lon * 1e6) / 1e6]) }));
-    return pedir(q1).then((a) => pedir(q2).then((b2) => enxugar(b2.elements), () => []).then((pred) => {
-      const d = { vias: enxugar(a.elements), predios: pred };
+    const perto = '(around:450,' + pts.map((p) => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(',') + ')';
+    const q = '[out:json][timeout:25][maxsize:60000000];(' +
+      'way["highway"~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"]' + bb + ';' +
+      'way["highway"]["highway"!~"footway|path|steps|cycleway|pedestrian|track|bridleway|corridor|proposed|construction|platform|elevator"]' + perto + ';' +
+      'way["leisure"~"park|pitch|garden|playground|stadium"]' + perto + ';way["landuse"~"grass|forest|meadow|recreation_ground|village_green|cemetery"]' + perto + ';' +
+      'way["natural"~"wood|scrub|grassland|water|wetland"]' + perto + ';way["waterway"~"river|canal"]' + bb + ';);out geom;';
+    const enxugar = (els) => (els || []).filter((e) => e.geometry && e.geometry.length > 1).map((e) => ({ t: { highway: e.tags.highway, name: e.tags.name, leisure: e.tags.leisure, landuse: e.tags.landuse, natural: e.tags.natural, waterway: e.tags.waterway }, g: e.geometry.map((p) => [Math.round(p.lat * 1e6) / 1e6, Math.round(p.lon * 1e6) / 1e6]) }));
+    const tentar = (i) => fetch(SERVIDORES[i], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+      .then((r) => { if (!r.ok) throw new Error('overpass ' + r.status); return r.json(); })
+      .then((j) => {
+        const vias = enxugar(j.elements);
+        if ((j.remark && /error|timed out|out of memory/i.test(j.remark)) || !vias.some((v) => v.t.highway)) throw new Error('resposta vazia');
+        return { vias: vias, predios: [] };
+      })
+      .catch((e) => { if (i + 1 < SERVIDORES.length) return tentar(i + 1); throw e; });
+    return tentar(0).then((d) => {
       cacheRuas[k] = d; try { localStorage.setItem(LS_RUAS, JSON.stringify({ k: k, d: d })); } catch (e) { /* grande demais: fica só na memória */ }
       return d;
-    }));
+    });
   }
   const LARG_RUA = { motorway: 26, trunk: 24, primary: 22, secondary: 19, tertiary: 16, unclassified: 12, residential: 12, living_street: 10, road: 10, service: 7 };
   function classeVia(t) {
@@ -206,12 +221,19 @@
       [['#B98400', w * 1.5], ['#FAB602', w]].forEach(([cor, lw]) => { g.strokeStyle = cor; g.lineWidth = lw; g.beginPath(); dados.rota.forEach(([la, ln], i) => { const [x, y] = px(la, ln); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); });
       g.restore();
     };
-    desenharRota(); tex.needsUpdate = true;
-    const chave = chaveChao;
-    buscarRuas(caixaLatLng(m)).then((d) => {
+    const chave = chaveChao; let base = null, vetor = null;
+    const redesenhar = () => {
       if (chave !== chaveChao) return;
-      desenharVias(g, d, px, pxM); desenharRota(); tex.needsUpdate = true;
-    }).catch(() => { if (chave === chaveChao) chaoPorAzulejos(g, tex, n, desenharRota, chave); });
+      g.fillStyle = COR.fundo; g.fillRect(0, 0, c.width, c.height);
+      if (base) g.drawImage(base, 0, 0);
+      if (vetor) desenharVias(g, vetor, px, pxM);
+      desenharRota(); tex.needsUpdate = true;
+    };
+    redesenhar();
+    chaoPorAzulejos(c.width, c.height, n, chave).then((b) => { base = b; redesenhar(); }, () => null);
+    let tentativas = 0;
+    const buscar = () => buscarRuas(caixaLatLng(m)).then((d) => { vetor = d; redesenhar(); }).catch(() => { if (++tentativas < 3 && chave === chaveChao) setTimeout(buscar, 20000 * tentativas); });
+    buscar();
   }
   /** Nome de cada rua escrito ao longo do trecho reto mais comprido dela, sem um nome por cima do outro. */
   function nomesDeRua(g, ruas, px) {
@@ -323,13 +345,14 @@
       copa.castShadow = tronco.castShadow = true; deco.add(tronco); deco.add(copa);
     }
   }
-  /** Se não der para buscar o traçado das ruas, usa a imagem pronta do mapa, escurecida no tom do app. */
-  function chaoPorAzulejos(g, tex, n0, desenharRota, chave) {
-    const m = mundo, c = g.canvas;
+  /** Fundo: a imagem pronta do OpenStreetMap, bem clarinha, para nunca ficar vazio enquanto as ruas desenhadas não chegam. */
+  function chaoPorAzulejos(W, H, n0, chave) {
+    const m = mundo;
     let z = 17; while (z > 10 && Math.pow(2, z) * 256 > n0 * 1.05) z--;
     const n = 256 * Math.pow(2, z), esc = n0 / n;
     const tx0 = Math.floor(m.x0 * Math.pow(2, z)), tx1 = Math.floor(m.x1 * Math.pow(2, z)), ty0 = Math.floor(m.y0 * Math.pow(2, z)), ty1 = Math.floor(m.y1 * Math.pow(2, z));
-    const base = document.createElement('canvas'); base.width = c.width; base.height = c.height; const bg = base.getContext('2d');
+    if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 160) return Promise.reject(new Error('área grande demais'));
+    const base = document.createElement('canvas'); base.width = W; base.height = H; const bg = base.getContext('2d');
     const pend = [];
     for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
       pend.push(new Promise((ok) => {
@@ -338,15 +361,15 @@
         im.src = 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png';
       }));
     }
-    Promise.all(pend).then((r) => {
-      if (chave !== chaveChao || !r.some(Boolean)) return;
-      try { clarear(bg, base.width, base.height); } catch (e) { return; }
-      g.drawImage(base, 0, 0); desenharRota(); tex.needsUpdate = true;
+    return Promise.all(pend).then((r) => {
+      if (chave !== chaveChao || !r.some(Boolean)) throw new Error('sem mapa');
+      clarear(bg, W, H); return base;
     });
   }
   function clarear(g, w, h) {
     const im = g.getImageData(0, 0, w, h), d = im.data;
-    for (let i = 0; i < d.length; i += 4) { const L = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; for (let k = 0; k < 3; k++) d[i + k] = d[i + k] * 0.45 + L * 0.55; d[i + 3] = 255; }
+    const F = [227, 226, 222]; // bem perto da cor do chão: o mapa fica só de leve, ao fundo
+    for (let i = 0; i < d.length; i += 4) { const L = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; for (let k = 0; k < 3; k++) d[i + k] = F[k] * 0.55 + (d[i + k] * 0.25 + L * 0.75) * 0.45; d[i + 3] = 255; }
     g.putImageData(im, 0, 0);
   }
   function escurecer(g, w, h) {
