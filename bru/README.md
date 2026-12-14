@@ -46,9 +46,12 @@ há mais de 45 dias, com botão para chamar no WhatsApp.
 
 ## Visual
 
-Segue o flyer da Bru: nude `#F5E6E0` e vinho `#6A1626`. Fontes: Marcellus
-(nomes e valores), Italiana (rótulos espaçados), Pinyon Script (destaques) e
-Jost (textos pequenos). Logo vetorizada da original.
+Layout de agenda de reserva (inspirado no Cal.com e no Airbnb): no topo da
+Agenda, um cartão vinho com a próxima cliente, quanto falta, mapa e WhatsApp;
+quadradinhos com o previsto do dia e as clientes da semana; e uma linha do
+tempo com um tracinho vermelho marcando a hora atual. Cores do flyer da Bru:
+nude `#F5E6E0` e vinho `#6A1626`. Fontes: Fraunces (títulos) e Plus Jakarta
+Sans (textos, botões e valores). Logo vetorizada da original.
 
 ## Estrutura
 
