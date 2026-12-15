@@ -449,6 +449,8 @@ html.v2 .prox-card{display:block;background:var(--card2);border-radius:22px;padd
 .prox-end{display:block;margin-top:4px;font-size:15px;color:var(--soft)}
 .prox-pecas{display:block;margin-top:6px;font-size:14.5px;font-weight:600}
 .prox-acoes{display:flex;gap:10px;align-items:center}
+.prox-rota{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:12px;min-height:40px;font-size:14px;font-weight:600;color:var(--soft);text-decoration:none}
+.prox-card{display:block!important}
 .prox-ir{flex:1;min-height:54px;font-size:16px}
 .prox-redondo{flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--card3);color:var(--ok)}
 html.v2 .card3{background:var(--card3)}
@@ -2426,8 +2428,7 @@ function rotaHoje(locs, hoje) {
   let h = '<section class="rota" aria-label="Rota de hoje"><div class="rota-head"><h2 class="rota-tit">Rota de hoje<\/h2><span class="muted">' + SEMANA_EXT[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()] + '<\/span><\/div>';
   if (!total) h += '<p class="rota-vazia">Nada para entregar ou recolher hoje.<\/p>';
   else {
-    h += '<button class="mapa-toggle" data-act="exibirMapa" role="switch" aria-checked="' + exibirMapa() + '"><span>' + ic('mapMarkerOutline', 18) + 'Exibir mapa<\/span><span class="sw" aria-hidden="true"><\/span><\/button>';
-    h += (visualNovo() ? cartaoProxima(hoje) : '') + (exibirMapa() ? blocoMapaMini(planoRota(hoje)) : '') + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono" data-odo="feitos">' + feitos + '<\/b> de ' + total + ' feitos<\/div>';
+    h += cartaoProxima(hoje) + cargaDoDia(r) + '<div class="rota-prog" role="status"><b class="mono" data-odo="feitos">' + feitos + '<\/b> de ' + total + ' feitos<\/div>';
     if (r.ent.length) h += '<div class="ag-gt">' + ic('trayArrowUp', 18) + 'Entregar<\/div>' + r.ent.map((l) => linhaRota(l, 'ent', hoje, true)).join('');
     if (r.rec.length) h += '<div class="ag-gt" style="margin-top:12px">' + ic('trayArrowDown', 18) + 'Recolher<\/div>' + r.rec.map((l) => linhaRota(l, 'rec', hoje, true)).join('');
   }
@@ -2461,7 +2462,8 @@ function cartaoProxima(hoje) {
     '<span class="prox-end">' + esc(p.end || 'Sem endereço cadastrado') + '<\/span>' +
     '<span class="prox-pecas">' + esc(pecas) + (pend > 0 ? ' · <span class="c-danger">falta ' + money(pend) + '<\/span>' : '') + '<\/span><\/button>' +
     '<div class="prox-acoes">' + (p.end ? '<a class="btn btn-primary prox-ir" target="_blank" rel="noopener" href="' + esc(urlIrAte(p)) + '">' + ic('navigation', 20) + 'Ir até lá<\/a>' : '') +
-    (l.cliente_telefone ? '<a class="prox-redondo" target="_blank" rel="noopener" data-act="waRota" data-id="' + esc(l.id) + '" data-tipo="' + (ent ? 'ent' : 'rec') + '" href="' + esc(waLink(l.cliente_telefone, msgRota(l, ent ? 'ent' : 'rec', false))) + '" aria-label="Avisar ' + esc(l.cliente_nome) + ' no WhatsApp">' + ic('whatsapp', 24) + '<\/a>' : '') + '<\/div><\/section>';
+    (l.cliente_telefone ? '<a class="prox-redondo" target="_blank" rel="noopener" data-act="waRota" data-id="' + esc(l.id) + '" data-tipo="' + (ent ? 'ent' : 'rec') + '" href="' + esc(waLink(l.cliente_telefone, msgRota(l, ent ? 'ent' : 'rec', false))) + '" aria-label="Avisar ' + esc(l.cliente_nome) + ' no WhatsApp">' + ic('whatsapp', 24) + '<\/a>' : '') + '<\/div>' +
+    (pl.pendOrd.length > 1 && urlRotaCompleta(pl) ? '<a class="prox-rota" target="_blank" rel="noopener" href="' + esc(urlRotaCompleta(pl)) + '">' + ic('mapMarkerOutline', 18) + 'Abrir a rota completa no mapa (' + pl.pendOrd.length + ' paradas, na ordem)<\/a>' : '') + '<\/section>';
 }
 function exibirMapa() { try { return localStorage.getItem(LS_MAPA) !== '0'; } catch (e) { return true; } }
 function cfgCasa() { const c = S.config.find((x) => x.id === 'casa') || {}; return { endereco: (c.endereco || '').trim() || CASA_PADRAO }; }
